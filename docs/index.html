@@ -6,61 +6,51 @@
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdn.jsdelivr.net;" />
 
-  <title>Agent Guard — Trust the changes. Not just the agent.</title>
-  <meta name="description" content="Zero-dependency TypeScript CLI and GitHub Action that checks AI coding agent diffs for leaked secrets, skipped or renamed tests, weakened checks, and policy tampering." />
-  <meta name="robots" content="index, follow" />
-  <meta name="theme-color" content="#080808" />
+  <title>Agent Guard — Review AI code changes before you commit</title>
+  <meta name="description" content="Zero-dependency TypeScript CLI and GitHub Action that checks git diffs from AI coding agents for leaked keys, skipped or renamed tests, weakened rules, and risky commands." />
+  <meta name="theme-color" content="#0B1220" />
   <link rel="canonical" href="https://krishna-manohar123.github.io/agent-guard/" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Sora:wght@400;600;700;800&display=swap" rel="stylesheet" />
 
   <style>
     :root {
-      --bg: #080808;
-      --surface: #111315;
-      --surface-2: #16191D;
-      --border: rgba(255, 255, 255, 0.09);
-      --border-hi: rgba(200, 255, 0, 0.48);
-      --accent: #C8FF00;
-      --accent-2: #00F5A0;
-      --danger: #FF5A5F;
-      --warn: #FFC247;
-      --ink: #F5F6F2;
-      --muted: #B8C0C6;
-      --font-display: 'Syne', system-ui, sans-serif;
-      --font-body: 'Inter', system-ui, sans-serif;
-      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+      --navy: #070B14;
+      --navy-elev: rgba(13, 20, 38, 0.8);
+      --navy-line: rgba(148, 163, 184, 0.18);
+      --white: #F8FAFC;
+      --white-muted: #CBD5E1;
+      --cobalt: #4F8BFF;
+      --cyan: #22D3EE;
+      --violet: #8B5CF6;
+      --cobalt-soft: rgba(79, 139, 255, 0.18);
+      --ink-dark: #0F172A;
+      --ink-muted: #475569;
+      --font-sans: 'Sora', system-ui, -apple-system, sans-serif;
+      --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
     }
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html { background: var(--bg); color: var(--ink); }
+    html { scroll-behavior: smooth; background: var(--navy); color: var(--white); }
     body {
-      font-family: var(--font-body);
-      background: var(--bg);
-      color: var(--ink);
-      overflow-x: hidden;
+      font-family: var(--font-sans);
+      background: var(--navy);
+      color: var(--white);
       line-height: 1.6;
+      overflow-x: hidden;
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Fullscreen custom GLSL topographic light shader (zero sphere/ball) */
-    #shader-canvas {
-      position: fixed;
-      inset: 0;
-      width: 100vw;
-      height: 100vh;
-      z-index: 0;
-      pointer-events: none;
-    }
-    .film-grain {
+    /* Subtle film grain + vignette overlay over GLSL liquid-light shader */
+    .grain {
       position: fixed;
       inset: 0;
       z-index: 1;
       pointer-events: none;
-      opacity: 0.032;
-      background-image: radial-gradient(rgba(255, 255, 255, 0.85) 0.5px, transparent 0.5px);
+      opacity: 0.03;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.9) 0.5px, transparent 0.5px);
       background-size: 3px 3px;
     }
     .vignette {
@@ -68,572 +58,566 @@
       inset: 0;
       z-index: 1;
       pointer-events: none;
-      background: radial-gradient(ellipse at 50% 40%, transparent 25%, rgba(8, 8, 8, 0.88) 100%);
+      background: radial-gradient(ellipse at 50% 42%, transparent 28%, rgba(9, 13, 22, 0.85) 100%);
+    }
+    #ambient-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      pointer-events: none;
     }
 
-    .scroll-progress {
+    .scroll-bar {
       position: fixed;
       top: 0;
       left: 0;
-      height: 2px;
+      height: 3px;
       width: 0%;
       z-index: 100;
-      background: linear-gradient(90deg, var(--accent), var(--accent-2));
-      box-shadow: 0 0 14px var(--accent);
+      background: linear-gradient(90deg, var(--cobalt), var(--cyan), var(--violet));
     }
 
     header, main, section, footer { position: relative; z-index: 2; }
 
+    /* Navigation */
     header {
       position: sticky;
       top: 0;
       z-index: 50;
-      background: rgba(8, 8, 8, 0.72);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border-bottom: 1px solid var(--border);
+      background: rgba(11, 18, 32, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--navy-line);
     }
     nav {
-      max-width: 1240px;
+      max-width: 1200px;
       margin: 0 auto;
-      padding: 0.95rem 1.5rem;
+      padding: 1rem 1.5rem;
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 1rem;
     }
-    .brand {
+    .logo {
       display: inline-flex;
       align-items: center;
-      gap: 0.65rem;
-      font-family: var(--font-display);
+      gap: 0.6rem;
       font-weight: 800;
-      font-size: 1.08rem;
-      letter-spacing: -0.03em;
-      color: var(--ink);
+      font-size: 1.05rem;
+      letter-spacing: -0.025em;
+      color: var(--white);
       text-decoration: none;
     }
-    .brand-pip {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      background: var(--accent);
-      box-shadow: 0 0 16px var(--accent);
+    .logo-mark {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--cobalt);
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--white);
     }
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 1.5rem;
-      font-family: var(--font-mono);
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
+      gap: 1.6rem;
+      font-size: 0.9rem;
+      font-weight: 500;
     }
-    .nav-links a { color: var(--muted); text-decoration: none; transition: color 0.2s; }
-    .nav-links a:hover { color: var(--accent); }
-    .nav-star {
-      padding: 0.45rem 1rem;
-      border-radius: 999px;
-      border: 1px solid var(--border-hi);
-      color: var(--accent) !important;
-      background: rgba(200, 255, 0, 0.08);
+    .nav-links a { color: var(--white-muted); text-decoration: none; transition: color 0.18s; }
+    .nav-links a:hover { color: var(--white); }
+    .nav-btn {
+      padding: 0.5rem 1.05rem;
+      border-radius: 8px;
+      background: var(--cobalt);
+      color: var(--white) !important;
+      font-weight: 600;
+      transition: transform 0.18s ease, opacity 0.18s ease;
     }
+    .nav-btn:hover { transform: translateY(-1px); opacity: 0.92; }
 
-    .container { max-width: 1240px; margin: 0 auto; padding: 0 1.5rem; }
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 0 1.5rem; }
 
-    /* Hero */
+    /* Asymmetric Split Hero */
     .hero {
-      min-height: calc(100vh - 64px);
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      padding: 4.5rem 0 3.5rem;
-    }
-    .eyebrow {
-      font-family: var(--font-mono);
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.14em;
-      color: var(--accent);
-      display: inline-flex;
-      flex-wrap: wrap;
+      padding: 5.5rem 0 4.5rem;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 3rem;
       align-items: center;
-      gap: 0.75rem;
-      margin-bottom: 1.5rem;
+      min-height: calc(100vh - 70px);
     }
-    .pill {
-      padding: 0.28rem 0.75rem;
-      border: 1px solid rgba(200, 255, 0, 0.35);
-      border-radius: 999px;
-      background: rgba(200, 255, 0, 0.08);
+    .hero-kicker {
+      display: inline-block;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--cobalt);
+      margin-bottom: 1.1rem;
     }
     h1 {
-      font-family: var(--font-display);
-      font-size: clamp(2.9rem, 7.6vw, 6.4rem);
+      font-size: clamp(2.65rem, 5.4vw, 4.4rem);
       font-weight: 800;
-      line-height: 0.92;
-      letter-spacing: -0.045em;
-      max-width: 13ch;
-      margin-bottom: 1.5rem;
-      text-shadow: 0 10px 44px rgba(0, 0, 0, 0.65);
+      line-height: 1.04;
+      letter-spacing: -0.04em;
+      color: var(--white);
+      margin-bottom: 1.35rem;
+      max-width: 14ch;
     }
-    .grad {
-      background: linear-gradient(115deg, var(--accent) 0%, var(--accent-2) 60%, #ffffff 100%);
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-    }
-    .bouncy-word { display: inline-block; white-space: nowrap; }
-    .bouncy-char {
+    .b-word { display: inline-block; white-space: nowrap; }
+    .b-char {
       display: inline-block;
       cursor: pointer;
       user-select: none;
       transform-origin: center bottom;
       transition: color 0.16s ease;
     }
-    .bouncy-char.is-bouncing {
-      animation: pop-bounce 0.65s cubic-bezier(0.22, 1.45, 0.36, 1) forwards;
-      color: var(--accent);
-      text-shadow: 0 0 24px rgba(200, 255, 0, 0.6);
+    .b-char.pop {
+      animation: char-pop 0.58s cubic-bezier(0.22, 1.45, 0.36, 1) forwards;
+      color: var(--cobalt);
     }
-    @keyframes pop-bounce {
-      0% { transform: translateY(0) scale(1, 1) rotate(0deg); }
-      22% { transform: translateY(-26px) scale(0.9, 1.2) rotate(-6deg); }
-      46% { transform: translateY(5px) scale(1.12, 0.88) rotate(4deg); }
-      68% { transform: translateY(-10px) scale(0.96, 1.06) rotate(-2deg); }
-      100% { transform: translateY(0) scale(1, 1) rotate(0deg); }
+    @keyframes char-pop {
+      0% { transform: translateY(0) scale(1, 1); }
+      28% { transform: translateY(-20px) scale(0.92, 1.14); }
+      56% { transform: translateY(4px) scale(1.08, 0.92); }
+      100% { transform: translateY(0) scale(1, 1); }
     }
-
-    .hero-sub {
-      color: #C7CFD6;
-      font-size: clamp(1.04rem, 1.5vw, 1.22rem);
-      max-width: 54ch;
-      margin-bottom: 2.2rem;
+    .hero-desc {
+      font-size: 1.1rem;
+      color: var(--white-muted);
+      max-width: 48ch;
+      margin-bottom: 2rem;
     }
-    .cta-row {
+    .actions {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.9rem;
-      margin-bottom: 1.8rem;
+      gap: 0.85rem;
+      margin-bottom: 1.75rem;
     }
     .btn {
       display: inline-flex;
       align-items: center;
-      gap: 0.5rem;
-      padding: 0.9rem 1.7rem;
-      border-radius: 999px;
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
+      justify-content: center;
+      padding: 0.85rem 1.45rem;
+      border-radius: 10px;
+      font-size: 0.92rem;
+      font-weight: 600;
       text-decoration: none;
-      border: 1px solid transparent;
       cursor: pointer;
-      transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+      border: 1px solid transparent;
+      transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
     }
     .btn:hover { transform: translateY(-2px); }
-    .btn-primary {
-      background: var(--accent);
-      color: #080808;
-      box-shadow: 0 0 30px rgba(200, 255, 0, 0.26);
-    }
-    .btn-primary:hover { box-shadow: 0 0 46px rgba(200, 255, 0, 0.48); }
-    .btn-ghost {
-      background: rgba(17, 19, 21, 0.84);
-      color: var(--ink);
-      border-color: var(--border);
-    }
-    .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-primary { background: linear-gradient(120deg, var(--cobalt), var(--violet)); color: var(--white); box-shadow: 0 12px 32px rgba(79, 139, 255, 0.28); }
+    .btn-secondary { background: transparent; color: var(--white); border-color: var(--navy-line); }
+    .btn-secondary:hover { border-color: var(--cobalt); }
 
-    .install-box {
+    .cmd-bar {
       display: inline-flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 0.9rem;
-      padding: 0.85rem 1.15rem;
-      border-radius: 14px;
-      background: rgba(14, 16, 19, 0.92);
-      border: 1px solid var(--border);
+      gap: 0.8rem;
+      padding: 0.78rem 1rem;
+      border-radius: 10px;
+      background: var(--navy-elev);
+      border: 1px solid var(--navy-line);
       font-family: var(--font-mono);
-      font-size: 0.84rem;
-      max-width: fit-content;
+      font-size: 0.82rem;
+      color: var(--white);
+      max-width: 100%;
     }
-    .install-box .ps { color: var(--accent); }
+    .cmd-bar .prompt { color: var(--cobalt); user-select: none; }
     .copy-btn {
-      padding: 0.3rem 0.68rem;
-      border-radius: 8px;
-      border: 1px solid rgba(200, 255, 0, 0.36);
-      background: rgba(200, 255, 0, 0.1);
-      color: var(--accent);
-      font-family: var(--font-mono);
-      font-size: 0.7rem;
+      padding: 0.28rem 0.65rem;
+      border-radius: 6px;
+      border: 1px solid var(--navy-line);
+      background: var(--navy);
+      color: var(--white-muted);
+      font-family: var(--font-sans);
+      font-size: 0.76rem;
+      font-weight: 600;
       cursor: pointer;
+      transition: color 0.16s, border-color 0.16s;
     }
+    .copy-btn:hover { color: var(--white); border-color: var(--cobalt); }
 
-    .metrics {
-      margin-top: 3.2rem;
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 0.9rem;
-      max-width: 780px;
-    }
-    .metric {
-      padding: 1.05rem 1.15rem;
-      border-radius: 14px;
-      background: rgba(14, 16, 19, 0.88);
-      border: 1px solid var(--border);
-    }
-    .metric-val {
-      font-family: var(--font-display);
-      font-size: 1.65rem;
-      font-weight: 800;
-      line-height: 1.1;
-    }
-    .metric-lbl {
-      margin-top: 0.25rem;
-      font-family: var(--font-mono);
-      font-size: 0.65rem;
-      text-transform: uppercase;
-      letter-spacing: 0.09em;
-      color: var(--muted);
-    }
-
-    /* Right-to-left kinetic scroll band */
-    .rtl-band {
+    /* Live Hero Terminal Preview */
+    .hero-card {
+      background: var(--navy-elev);
+      border: 1px solid var(--navy-line);
+      border-radius: 16px;
       overflow: hidden;
-      padding: 2.2rem 0;
-      border-top: 1px solid var(--border);
-      border-bottom: 1px solid var(--border);
-      background: rgba(8, 10, 12, 0.86);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.45);
     }
-    .rtl-track {
-      font-family: var(--font-display);
-      font-size: clamp(2.4rem, 7.2vw, 6.2rem);
-      font-weight: 800;
-      letter-spacing: -0.04em;
-      white-space: nowrap;
-      will-change: transform;
-      padding-left: 8vw;
-    }
-    .rtl-track span { color: var(--accent); }
-
-    /* Sections */
-    section.block { padding: 5.5rem 0; }
-    .eyebrow-sec {
-      font-family: var(--font-mono);
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.14em;
-      color: var(--accent);
-      margin-bottom: 0.75rem;
-    }
-    h2 {
-      font-family: var(--font-display);
-      font-size: clamp(2.1rem, 4.6vw, 3.6rem);
-      font-weight: 800;
-      line-height: 1.02;
-      letter-spacing: -0.035em;
-      margin-bottom: 0.9rem;
-      max-width: 18ch;
-    }
-    .lead {
-      color: #C2CAD0;
-      max-width: 58ch;
-      margin-bottom: 2.5rem;
-      font-size: 1.04rem;
-    }
-
-    .grid-4 {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 1.15rem;
-    }
-    @media (min-width: 1120px) { .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-
-    .card {
-      position: relative;
-      overflow: hidden;
-      padding: 1.7rem;
-      border-radius: 18px;
-      background: rgba(15, 17, 20, 0.92);
-      border: 1px solid var(--border);
-      transition: transform 0.22s ease, border-color 0.22s ease;
-    }
-    .card::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      background: radial-gradient(300px circle at var(--mx, 50%) var(--my, 0%), rgba(200, 255, 0, 0.12), transparent 60%);
-      opacity: 0;
-      transition: opacity 0.22s ease;
-    }
-    .card:hover::before { opacity: 1; }
-    .card:hover { transform: translateY(-4px); border-color: var(--border-hi); }
-    .tag {
-      display: inline-block;
-      margin-bottom: 1rem;
-      padding: 0.2rem 0.58rem;
-      border-radius: 999px;
-      font-family: var(--font-mono);
-      font-size: 0.64rem;
-      text-transform: uppercase;
-      letter-spacing: 0.09em;
-      color: var(--accent);
-      background: rgba(200, 255, 0, 0.09);
-      border: 1px solid rgba(200, 255, 0, 0.26);
-    }
-    .card h3 {
-      font-family: var(--font-display);
-      font-size: 1.24rem;
-      font-weight: 700;
-      margin-bottom: 0.55rem;
-      letter-spacing: -0.02em;
-    }
-    .card p { color: var(--muted); font-size: 0.93rem; }
-    .card code {
-      font-family: var(--font-mono);
-      font-size: 0.8em;
-      color: var(--ink);
-      background: rgba(255, 255, 255, 0.08);
-      padding: 0.08rem 0.35rem;
-      border-radius: 4px;
-    }
-
-    /* Interactive Terminal */
-    .terminal {
-      border-radius: 20px;
-      overflow: hidden;
-      background: rgba(11, 13, 16, 0.95);
-      border: 1px solid var(--border);
-      box-shadow: 0 32px 84px rgba(0, 0, 0, 0.62);
-    }
-    .term-bar {
+    .hero-card-top {
       display: flex;
-      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      gap: 0.8rem;
-      padding: 0.95rem 1.25rem;
-      background: rgba(255, 255, 255, 0.025);
-      border-bottom: 1px solid var(--border);
-    }
-    .dots { display: inline-flex; gap: 0.45rem; }
-    .dots span { width: 10px; height: 10px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); }
-    .tabs { display: flex; flex-wrap: wrap; gap: 0.45rem; }
-    .tab {
-      padding: 0.34rem 0.84rem;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: transparent;
-      color: var(--muted);
+      padding: 0.85rem 1.15rem;
+      border-bottom: 1px solid var(--navy-line);
       font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--white-muted);
+    }
+    .status-chip {
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      background: var(--cobalt-soft);
+      color: var(--cobalt);
+      font-weight: 600;
+      font-family: var(--font-sans);
       font-size: 0.72rem;
+    }
+    .hero-card pre {
+      padding: 1.35rem 1.3rem;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      line-height: 1.75;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      color: var(--white);
+    }
+    .t-cobalt { color: var(--cobalt); font-weight: 600; }
+    .t-dim { color: var(--white-muted); }
+
+    /* Dual-direction kinetic scroll bands */
+    .motion-band {
+      overflow: hidden;
+      border-top: 1px solid var(--navy-line);
+      border-bottom: 1px solid var(--navy-line);
+      background: var(--navy-elev);
+      padding: 2rem 0;
+      display: grid;
+      gap: 0.5rem;
+    }
+    .band-line {
+      font-size: clamp(2rem, 5.2vw, 4.4rem);
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1.05;
+      white-space: nowrap;
+      will-change: transform;
+    }
+    .band-line.outline {
+      color: transparent;
+      -webkit-text-stroke: 1.2px rgba(248, 250, 252, 0.36);
+    }
+    .band-line span { color: var(--cobalt); -webkit-text-stroke: 0; }
+
+    /* Dark Check List (Open editorial rows, not cookie-cutter cards) */
+    section.space { padding: 5.5rem 0; }
+    h2 {
+      font-size: clamp(2rem, 3.8vw, 3rem);
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      line-height: 1.1;
+      margin-bottom: 0.85rem;
+      max-width: 22ch;
+    }
+    .sub {
+      color: var(--white-muted);
+      font-size: 1.05rem;
+      max-width: 60ch;
+      margin-bottom: 2.8rem;
+    }
+    .check-rows { border-top: 1px solid var(--navy-line); }
+    .check-row {
+      display: grid;
+      grid-template-columns: 72px 260px 1fr;
+      gap: 1.5rem;
+      padding: 1.8rem 0;
+      border-bottom: 1px solid var(--navy-line);
+      align-items: baseline;
+      transition: background 0.2s ease, padding-left 0.2s ease;
+    }
+    .check-row:hover { background: rgba(59, 130, 246, 0.05); padding-left: 0.75rem; }
+    .row-num { font-family: var(--font-mono); font-size: 0.88rem; font-weight: 600; color: var(--cobalt); }
+    .row-title { font-size: 1.2rem; font-weight: 700; letter-spacing: -0.02em; }
+    .row-desc { color: var(--white-muted); font-size: 0.96rem; max-width: 62ch; }
+    .row-desc code {
+      font-family: var(--font-mono);
+      font-size: 0.84em;
+      color: var(--white);
+      background: rgba(255, 255, 255, 0.08);
+      padding: 0.1rem 0.35rem;
+      border-radius: 5px;
+    }
+
+    /* Interactive Demo Panel */
+    .demo-shell {
+      background: var(--navy-elev);
+      border: 1px solid var(--navy-line);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .demo-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      padding: 0.9rem 1.25rem;
+      border-bottom: 1px solid var(--navy-line);
+    }
+    .demo-tab {
+      padding: 0.42rem 0.9rem;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--white-muted);
+      font-family: var(--font-sans);
+      font-size: 0.86rem;
+      font-weight: 600;
       cursor: pointer;
+      transition: all 0.16s ease;
     }
-    .tab[aria-selected="true"] {
-      background: var(--accent);
-      color: #080808;
-      border-color: var(--accent);
-      font-weight: 700;
+    .demo-tab:hover { color: var(--white); }
+    .demo-tab[aria-selected="true"] {
+      background: var(--cobalt);
+      color: var(--white);
     }
-    pre.term-out {
-      padding: 1.55rem 1.7rem;
+    .demo-shell pre {
+      padding: 1.5rem;
       font-family: var(--font-mono);
       font-size: 0.84rem;
-      line-height: 1.72;
-      white-space: pre-wrap;
+      line-height: 1.75;
       overflow-x: auto;
-      color: #E8ECE6;
+      white-space: pre-wrap;
+      color: var(--white);
     }
-    .c-red { color: var(--danger); font-weight: 700; }
-    .c-ok { color: var(--accent); font-weight: 700; }
-    .c-warn { color: var(--warn); font-weight: 700; }
-    .c-dim { color: var(--muted); }
 
-    /* Honest limits 2-col */
-    .split {
+    /* Crisp Light Contrast Band (Porcelain White surface) */
+    .light-section {
+      background: var(--white);
+      color: var(--ink-dark);
+      padding: 5.5rem 0;
+    }
+    .light-section .sub { color: var(--ink-muted); }
+    .two-col {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 1.15rem;
+      gap: 2.5rem;
     }
-    .list-clean { list-style: none; display: grid; gap: 0.6rem; margin-top: 0.75rem; color: var(--muted); font-size: 0.93rem; }
-    .list-clean li strong { color: var(--ink); }
+    .light-panel {
+      padding: 2rem;
+      border-radius: 14px;
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+    }
+    .light-panel h3 { font-size: 1.25rem; font-weight: 700; margin-bottom: 1rem; letter-spacing: -0.02em; }
+    .clean-list { list-style: none; display: grid; gap: 0.7rem; color: var(--ink-muted); font-size: 0.96rem; }
+    .clean-list strong { color: var(--ink-dark); }
+    .clean-list code {
+      font-family: var(--font-mono);
+      font-size: 0.85em;
+      background: #F1F5F9;
+      padding: 0.1rem 0.35rem;
+      border-radius: 4px;
+      color: var(--ink-dark);
+    }
 
-    /* CTA */
-    .cta-panel {
-      padding: 4rem 2rem;
-      border-radius: 26px;
-      text-align: center;
-      background: linear-gradient(135deg, rgba(200, 255, 0, 0.12), rgba(0, 245, 160, 0.06), rgba(14, 16, 19, 0.95));
-      border: 1px solid rgba(200, 255, 0, 0.34);
+    /* Final Stats + CTA */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 1.2rem;
+      padding: 3rem 0;
+      border-top: 1px solid var(--navy-line);
+      border-bottom: 1px solid var(--navy-line);
+      margin-bottom: 3.5rem;
     }
-    .cta-panel h2 { max-width: none; margin-bottom: 0.8rem; }
-    .cta-panel p { color: var(--muted); max-width: 52ch; margin: 0 auto 2rem; }
+    .stat-num { font-size: 2.2rem; font-weight: 800; letter-spacing: -0.03em; color: var(--white); }
+    .stat-cap { font-size: 0.88rem; color: var(--white-muted); margin-top: 0.2rem; }
+
+    .cta-box { text-align: center; padding: 2rem 0 1rem; }
+    .cta-box h2 { max-width: none; margin: 0 auto 0.9rem; }
+    .cta-box p { color: var(--white-muted); max-width: 52ch; margin: 0 auto 2rem; }
 
     footer {
-      border-top: 1px solid var(--border);
-      padding: 2rem 1.5rem 3.2rem;
-      max-width: 1240px;
+      border-top: 1px solid var(--navy-line);
+      padding: 2rem 1.5rem 3rem;
+      max-width: 1200px;
       margin: 0 auto;
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       gap: 1rem;
-      font-family: var(--font-mono);
-      font-size: 0.74rem;
-      color: var(--muted);
+      font-size: 0.86rem;
+      color: var(--white-muted);
     }
-    footer a { color: var(--muted); text-decoration: none; }
-    footer a:hover { color: var(--accent); }
+    footer a { color: var(--white-muted); text-decoration: none; }
+    footer a:hover { color: var(--white); }
 
-    @media (max-width: 760px) {
-      .grid-4, .split { grid-template-columns: 1fr; }
-      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .nav-links a:not(.nav-star) { display: none; }
+    @media (max-width: 900px) {
+      .hero { grid-template-columns: 1fr; padding: 3.5rem 0; min-height: auto; }
+      .check-row { grid-template-columns: 1fr; gap: 0.4rem; }
+      .two-col { grid-template-columns: 1fr; }
+      .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .nav-links a:not(.nav-btn) { display: none; }
     }
   </style>
 </head>
 <body>
-  <div class="scroll-progress" id="progress" aria-hidden="true"></div>
-  <canvas id="shader-canvas" aria-hidden="true"></canvas>
-  <div class="film-grain" aria-hidden="true"></div>
+  <div class="scroll-bar" id="scroll-bar" aria-hidden="true"></div>
+  <canvas id="ambient-canvas" aria-hidden="true"></canvas>
+  <div class="grain" aria-hidden="true"></div>
   <div class="vignette" aria-hidden="true"></div>
 
   <header>
     <nav>
-      <a class="brand" href="#top"><span class="brand-pip"></span>agent-guard</a>
+      <a class="logo" href="#top"><span class="logo-mark">AG</span>Agent Guard</a>
       <div class="nav-links">
         <a href="#checks">Checks</a>
-        <a href="#demo">Demo</a>
+        <a href="#demo">Examples</a>
         <a href="#limits">Limits</a>
-        <a class="nav-star" href="https://github.com/KRISHNA-MANOHAR123/agent-guard" target="_blank" rel="noopener noreferrer">★ Star</a>
+        <a class="nav-btn" href="https://github.com/KRISHNA-MANOHAR123/agent-guard" target="_blank" rel="noopener noreferrer">Star on GitHub</a>
       </div>
     </nav>
   </header>
 
-  <main id="top" class="container">
+  <main id="top" class="wrap">
     <section class="hero">
-      <div class="eyebrow hero-in">
-        <span class="pill">Zero Dependencies &bull; MIT &bull; Local-First</span>
-        <span>The Safety Layer for AI Coding Agents</span>
+      <div>
+        <span class="hero-kicker hero-anim">Zero-dependency CLI &amp; GitHub Action</span>
+        <h1 class="hero-anim">Review AI code changes before you commit.</h1>
+        <p class="hero-desc hero-anim">
+          One command inspects your git diff for leaked credentials, skipped or renamed tests, weakened config files, and destructive commands.
+        </p>
+        <div class="actions hero-anim">
+          <a class="btn btn-primary" href="https://github.com/KRISHNA-MANOHAR123/agent-guard" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+          <a class="btn btn-secondary" href="#demo">See real output</a>
+        </div>
+        <div class="cmd-bar hero-anim">
+          <span class="prompt">$</span>
+          <code id="install-cmd">npx github:KRISHNA-MANOHAR123/agent-guard scan</code>
+          <button class="copy-btn" type="button" onclick="copyInstall(this)">Copy</button>
+        </div>
       </div>
-      <h1 class="hero-in">Stop AI from <span class="grad">breaking</span> your code.</h1>
-      <p class="hero-sub hero-in">
-        One command checks your git diff before you commit. It catches leaked keys, skipped or renamed tests, dangerous commands, and edits that weaken your rules.
-      </p>
-      <div class="cta-row hero-in">
-        <a class="btn btn-primary" href="https://github.com/KRISHNA-MANOHAR123/agent-guard" target="_blank" rel="noopener noreferrer">★ Star on GitHub</a>
-        <a class="btn btn-ghost" href="#demo">See Real Output</a>
-      </div>
-      <div class="install-box hero-in">
-        <span class="ps">$</span>
-        <code id="install-cmd">npx github:KRISHNA-MANOHAR123/agent-guard scan</code>
-        <button class="copy-btn" type="button" onclick="copyCmd(this)">Copy</button>
-      </div>
-      <div class="metrics hero-in">
-        <div class="metric"><div class="metric-val">0</div><div class="metric-lbl">Runtime Deps</div></div>
-        <div class="metric"><div class="metric-val">38/38</div><div class="metric-lbl">Passing Tests</div></div>
-        <div class="metric"><div class="metric-val">3 OS</div><div class="metric-lbl">CI Matrix</div></div>
-        <div class="metric"><div class="metric-val">5</div><div class="metric-lbl">Report Formats</div></div>
+
+      <div class="hero-card hero-anim">
+        <div class="hero-card-top">
+          <span>agent-guard scan --base origin/main</span>
+          <span class="status-chip">Exit 1</span>
+        </div>
+        <pre><span class="t-cobalt">HIGH</span>      test/renamed-away   dist/auth.test.ts:1
+          Test file renamed away from test path
+          (src/auth.test.ts -&gt; dist/auth.test.ts).
+
+<span class="t-cobalt">CRITICAL</span>  secret/aws-access-key   src/aws.ts:4
+          Possible AWS access key ID detected.
+          <span class="t-dim">&gt; const key = "AKIA***LE";</span>
+
+<span class="t-dim">FAIL  2 finding(s) | risk: 60/100 (critical)</span></pre>
       </div>
     </section>
   </main>
 
-  <section class="rtl-band" aria-label="Core promise">
-    <div class="rtl-track" id="rtl-track">
-      TRUST THE CHANGES &bull; <span>NOT JUST THE AGENT</span> &bull; NO LEAKED KEYS &bull; NO HIDDEN TESTS &bull; ZERO DEPS &bull;
+  <section class="motion-band" aria-label="Product promise">
+    <div class="band-line" id="band-rtl">
+      Trust the changes &nbsp;&bull;&nbsp; <span>not just the agent</span> &nbsp;&bull;&nbsp; No leaked keys &nbsp;&bull;&nbsp; No skipped tests &nbsp;&bull;&nbsp;
+    </div>
+    <div class="band-line outline" id="band-ltr">
+      Zero runtime dependencies &nbsp;&bull;&nbsp; <span>38 passing tests</span> &nbsp;&bull;&nbsp; Ubuntu &middot; Windows &middot; macOS &nbsp;&bull;&nbsp;
     </div>
   </section>
 
-  <main class="container">
-    <section id="checks" class="block">
-      <div class="eyebrow-sec rtl-item">01 &bull; What It Checks</div>
-      <h2 class="rtl-item">4 simple checks before every commit.</h2>
-      <p class="lead rtl-item">Runs locally on your staged changes, working tree, untracked files, or pull-request diff. No account needed.</p>
-      <div class="grid-4">
-        <article class="card rtl-item">
-          <span class="tag">Secrets</span>
-          <h3>No Leaked Keys</h3>
-          <p>Scans production <strong>and</strong> test files for API keys, JWTs, database URLs, auth headers, and multiline private keys—always redacted.</p>
-        </article>
-        <article class="card rtl-item">
-          <span class="tag">Tests</span>
-          <h3>No Hidden Failures</h3>
-          <p>Flags deleted tests, tests renamed away (even into <code>dist/</code>), <code>.skip</code>, <code>.only</code>, removed assertions, and silenced linters.</p>
-        </article>
-        <article class="card rtl-item">
-          <span class="tag">Safety</span>
-          <h3>No Risky Commands</h3>
-          <p>Catches <code>rm -fr /</code>, <code>git push --force</code>, <code>DROP TABLE</code>, <code>eval()</code>, <code>chmod 777</code>, and unsafe shell interpolation.</p>
-        </article>
-        <article class="card rtl-item">
-          <span class="tag">Tamper-Resistant</span>
-          <h3>Stay on Task</h3>
-          <p>In <code>--base</code> mode, config loads from the base commit. Edits to <code>.agent-guard.json</code> or workflows cannot weaken the check.</p>
-        </article>
-      </div>
-    </section>
+  <section id="checks" class="space">
+    <div class="wrap">
+      <h2 class="slide-in">Four checks that protect your repository.</h2>
+      <p class="sub slide-in">Run locally on staged files, untracked files, or pull-request diffs. No account or cloud service required.</p>
 
-    <section id="demo" class="block">
-      <div class="eyebrow-sec rtl-item">02 &bull; Real Output</div>
-      <h2 class="rtl-item">Clear for humans. Structured for CI.</h2>
-      <p class="lead rtl-item">Export as Terminal text, JSON, Markdown, escaped HTML, or SARIF 2.1.0 with active waivers always recorded.</p>
-      <div class="terminal rtl-item">
-        <div class="term-bar">
-          <div class="dots"><span></span><span></span><span></span></div>
-          <div class="tabs" role="tablist">
-            <button class="tab" type="button" role="tab" aria-selected="true" data-tab="secret">Secret Leak</button>
-            <button class="tab" type="button" role="tab" aria-selected="false" data-tab="rename">Renamed Test</button>
-            <button class="tab" type="button" role="tab" aria-selected="false" data-tab="tamper">Config Tamper</button>
-            <button class="tab" type="button" role="tab" aria-selected="false" data-tab="json">JSON</button>
-          </div>
+      <div class="check-rows">
+        <div class="check-row slide-in">
+          <div class="row-num">01</div>
+          <div class="row-title">Secrets in code and tests</div>
+          <div class="row-desc">Finds API keys, JWTs, database URLs, auth headers, and multiline private keys across both production and test files, redacting values before output.</div>
         </div>
-        <pre class="term-out" id="term-out"></pre>
+        <div class="check-row slide-in">
+          <div class="row-num">02</div>
+          <div class="row-title">Test integrity protection</div>
+          <div class="row-desc">Flags deleted tests, tests renamed into non-test or ignored paths like <code>dist/</code>, <code>.skip</code>, <code>.only</code>, removed assertions, and silenced linters.</div>
+        </div>
+        <div class="check-row slide-in">
+          <div class="row-num">03</div>
+          <div class="row-title">Destructive command guard</div>
+          <div class="row-desc">Detects <code>rm -fr /</code>, <code>git push --force</code>, <code>DROP TABLE</code>, <code>eval()</code>, <code>chmod 777</code>, and unsafe shell interpolation.</div>
+        </div>
+        <div class="check-row slide-in">
+          <div class="row-num">04</div>
+          <div class="row-title">Tamper-resistant policy</div>
+          <div class="row-desc">In <code>--base</code> mode, config loads strictly from the base commit. Edits to <code>.agent-guard.json</code>, <code>ignore</code>, or <code>failOn</code> cannot weaken the check.</div>
+        </div>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <section id="limits" class="block">
-      <div class="eyebrow-sec rtl-item">03 &bull; Honest Scope</div>
-      <h2 class="rtl-item">What it catches — and what it can't.</h2>
-      <p class="lead rtl-item">No fake promises. Here is the exact boundary of Agent Guard.</p>
-      <div class="split">
-        <article class="card rtl-item">
-          <span class="tag">Exit Codes</span>
-          <h3>Predictable CI Results</h3>
-          <ul class="list-clean">
-            <li><strong>0</strong> — Clean scan</li>
-            <li><strong>1</strong> — Findings at or above threshold</li>
-            <li><strong>2</strong> — Invalid arguments or config</li>
-            <li><strong>3</strong> — Scanner / git failure (incl. malformed diff)</li>
+  <section id="demo" class="space" style="padding-top: 1rem;">
+    <div class="wrap">
+      <h2 class="slide-in">Clear reports for humans and CI.</h2>
+      <p class="sub slide-in">Output as Terminal text, JSON, Markdown, escaped HTML, or SARIF 2.1.0. Active waivers are always visible.</p>
+
+      <div class="demo-shell slide-in">
+        <div class="demo-tabs" role="tablist">
+          <button class="demo-tab" type="button" role="tab" aria-selected="true" data-demo="secret">Secret leak</button>
+          <button class="demo-tab" type="button" role="tab" aria-selected="false" data-demo="rename">Renamed test</button>
+          <button class="demo-tab" type="button" role="tab" aria-selected="false" data-demo="tamper">Config tamper</button>
+          <button class="demo-tab" type="button" role="tab" aria-selected="false" data-demo="json">JSON output</button>
+        </div>
+        <pre id="demo-out"></pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="limits" class="light-section">
+    <div class="wrap">
+      <h2 class="slide-in">Predictable behavior and honest limits.</h2>
+      <p class="sub slide-in">Every exit code is deterministic so CI can tell findings apart from broken configs or failed git commands.</p>
+
+      <div class="two-col">
+        <div class="light-panel slide-in">
+          <h3>Exit codes</h3>
+          <ul class="clean-list">
+            <li><strong>0</strong> — Clean scan (no findings at or above threshold)</li>
+            <li><strong>1</strong> — Security or policy findings detected</li>
+            <li><strong>2</strong> — Invalid CLI arguments or configuration</li>
+            <li><strong>3</strong> — Scanner or git execution failure (including malformed diffs)</li>
             <li><strong>4</strong> — Unexpected internal error</li>
           </ul>
-        </article>
-        <article class="card rtl-item">
-          <span class="tag">Known Limits</span>
-          <h3>Be Honest About Security</h3>
-          <ul class="list-clean">
-            <li>Diff scanning cannot block a shell command <em>before</em> it runs.</li>
-            <li>Regex rules trade precision compared to full AST parsers.</li>
-            <li>Do not run bare <code>npx agent-guard</code> (that npm name is unrelated).</li>
-            <li>Local audit logs cannot defend against root host compromise.</li>
+        </div>
+        <div class="light-panel slide-in">
+          <h3>What Agent Guard cannot do alone</h3>
+          <ul class="clean-list">
+            <li>A git diff scan cannot stop a shell command <em>before</em> it runs.</li>
+            <li>Regex rules trade some accuracy compared to full AST parsers.</li>
+            <li>Never run bare <code>npx agent-guard</code>; that npm name belongs to another project.</li>
+            <li>Local audit logs cannot defend against an attacker with host write access.</li>
           </ul>
-        </article>
-      </div>
-    </section>
-
-    <section class="block">
-      <div class="cta-panel rtl-item">
-        <h2>Trust the changes. Not just the agent.</h2>
-        <p>Zero runtime dependencies. Tested across Ubuntu, Windows, and macOS on Node 20 &amp; 22.</p>
-        <div class="cta-row" style="justify-content:center; margin-bottom:0;">
-          <a class="btn btn-primary" href="https://github.com/KRISHNA-MANOHAR123/agent-guard" target="_blank" rel="noopener noreferrer">★ Star on GitHub</a>
-          <a class="btn btn-ghost" href="https://github.com/KRISHNA-MANOHAR123/agent-guard/blob/main/README.md" target="_blank" rel="noopener noreferrer">Read Docs</a>
         </div>
       </div>
-    </section>
-  </main>
+    </div>
+  </section>
+
+  <section class="space">
+    <div class="wrap">
+      <div class="stats-row slide-in">
+        <div><div class="stat-num">0</div><div class="stat-cap">Runtime dependencies</div></div>
+        <div><div class="stat-num">38/38</div><div class="stat-cap">Automated tests passing</div></div>
+        <div><div class="stat-num">3 OS</div><div class="stat-cap">Ubuntu, Windows, macOS CI</div></div>
+        <div><div class="stat-num">5</div><div class="stat-cap">Report formats</div></div>
+      </div>
+
+      <div class="cta-box slide-in">
+        <h2>Try it on your repository in seconds.</h2>
+        <p>Install via GitHub with one command. No signup, no telemetry, MIT licensed.</p>
+        <div class="actions" style="justify-content:center; margin-bottom:0;">
+          <a class="btn btn-primary" href="https://github.com/KRISHNA-MANOHAR123/agent-guard" target="_blank" rel="noopener noreferrer">Open GitHub repository</a>
+          <a class="btn btn-secondary" href="https://github.com/KRISHNA-MANOHAR123/agent-guard/blob/main/README.md" target="_blank" rel="noopener noreferrer">Read documentation</a>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <footer>
     <span>MIT &copy; 2026 PAYYAVULA KRISHNA MANOHAR</span>
@@ -641,70 +625,54 @@
   </footer>
 
   <script>
-    const OUTPUTS = {
-      secret: `<span class="c-dim">$ agent-guard scan --staged</span>\n\n<span class="c-red">CRITICAL</span> secret/openai-key  src/client.ts:14\n         Possible OpenAI API key detected in added code.\n         <span class="c-dim">&gt; const apiKey = "sk-p***9z";</span>\n         <span class="c-dim">Fix: Remove the key, rotate it immediately, and load it from env.</span>\n\n<span class="c-red">FAIL</span>  1 finding(s) across 1 file(s) (exit 1)`,
-      rename: `<span class="c-dim">$ agent-guard scan --base origin/main</span>\n\n<span class="c-red">HIGH    </span> test/renamed-away  dist/auth.test.ts:1\n         Test file renamed away from test path (src/auth.test.ts -> dist/auth.test.ts).\n         <span class="c-dim">Fix: Keep test files in recognized test paths so the test runner executes them.</span>\n\n<span class="c-red">FAIL</span>  1 finding(s) across 0 file(s) (exit 1)`,
-      tamper: `<span class="c-dim">$ agent-guard scan --base origin/main</span>\n\n<span class="c-red">HIGH    </span> scope/config-tamper  .agent-guard.json:2\n         Guard configuration modified in diff — policy edits cannot self-approve.\n         <span class="c-dim">&gt; "ignore": ["**"],</span>\n\n<span class="c-red">FAIL</span>  1 finding(s) across 1 file(s) (exit 1)`,
-      json: `<span class="c-dim">$ agent-guard scan --stdin --json</span>\n{\n  "passed": false,\n  "failOn": "high",\n  "risk": { "score": 40, "maxScore": 100, "level": "critical", "criticalOverride": true },\n  "suppressions": [],\n  "findings": [{ "ruleId": "secret/aws-access-key", "severity": "critical", "file": "src/aws.ts", "line": 1 }]\n}`
+    const DEMOS = {
+      secret: `<span class="t-dim">$ agent-guard scan --staged</span>\n\n<span class="t-cobalt">CRITICAL</span>  secret/openai-key  src/client.ts:14\n          Possible OpenAI API key detected in added code.\n          <span class="t-dim">&gt; const apiKey = "sk-p***9z";</span>\n          <span class="t-dim">Fix: Remove the key, rotate it immediately, and load from env.</span>\n\n<span class="t-dim">FAIL  1 finding(s) across 1 file(s) (exit 1)</span>`,
+      rename: `<span class="t-dim">$ agent-guard scan --base origin/main</span>\n\n<span class="t-cobalt">HIGH</span>      test/renamed-away  dist/auth.test.ts:1\n          Test file renamed away from test path (src/auth.test.ts -&gt; dist/auth.test.ts).\n          <span class="t-dim">Fix: Keep test files in recognized test paths so the test runner runs them.</span>\n\n<span class="t-dim">FAIL  1 finding(s) across 0 file(s) (exit 1)</span>`,
+      tamper: `<span class="t-dim">$ agent-guard scan --base origin/main</span>\n\n<span class="t-cobalt">HIGH</span>      scope/config-tamper  .agent-guard.json:2\n          Guard configuration modified in diff — policy edits cannot self-approve.\n          <span class="t-dim">&gt; "ignore": ["**"],</span>\n\n<span class="t-dim">FAIL  1 finding(s) across 1 file(s) (exit 1)</span>`,
+      json: `<span class="t-dim">$ agent-guard scan --stdin --json</span>\n{\n  "passed": false,\n  "failOn": "high",\n  "risk": { "score": 40, "maxScore": 100, "level": "critical", "criticalOverride": true },\n  "suppressions": [],\n  "findings": [\n    { "ruleId": "secret/aws-access-key", "severity": "critical", "file": "src/aws.ts", "line": 1 }\n  ]\n}`
     };
 
-    const out = document.getElementById('term-out');
-    const tabs = Array.from(document.querySelectorAll('.tab'));
-    const pick = (key) => {
-      tabs.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === key)));
-      out.innerHTML = OUTPUTS[key];
+    const demoOut = document.getElementById('demo-out');
+    const demoTabs = Array.from(document.querySelectorAll('.demo-tab'));
+    const selectDemo = (key) => {
+      demoTabs.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.demo === key)));
+      demoOut.innerHTML = DEMOS[key];
     };
-    tabs.forEach((b) => b.addEventListener('click', () => pick(b.dataset.tab)));
-    pick('secret');
+    demoTabs.forEach((b) => b.addEventListener('click', () => selectDemo(b.dataset.demo)));
+    selectDemo('secret');
 
-    function copyCmd(btn) {
+    function copyInstall(btn) {
       navigator.clipboard?.writeText(document.getElementById('install-cmd').textContent);
-      btn.textContent = 'Copied!';
-      setTimeout(() => { btn.textContent = 'Copy'; }, 1300);
+      btn.textContent = 'Copied';
+      setTimeout(() => { btn.textContent = 'Copy'; }, 1400);
     }
 
-    // Spotlight hover on cards
-    document.querySelectorAll('.card').forEach((card) => {
-      card.addEventListener('pointermove', (e) => {
-        const r = card.getBoundingClientRect();
-        card.style.setProperty('--mx', `${((e.clientX - r.left) / r.width) * 100}%`);
-        card.style.setProperty('--my', `${((e.clientY - r.top) / r.height) * 100}%`);
-      });
-    });
-
-    // Interactive bouncy hero letters (hover / touch / click)
+    // Bouncy spring letters on hero headline
     (function () {
       const h1 = document.querySelector('.hero h1');
       if (!h1) return;
-      const split = (node, extra) => {
-        const frag = document.createDocumentFragment();
-        (node.textContent || '').split(/(\s+)/).forEach((part) => {
-          if (!part) return;
-          if (/^\s+$/.test(part)) { frag.appendChild(document.createTextNode(part)); return; }
-          const word = document.createElement('span');
-          word.className = 'bouncy-word';
-          for (const ch of part) {
-            const s = document.createElement('span');
-            s.className = 'bouncy-char' + (extra ? ' ' + extra : '');
-            s.textContent = ch;
-            const bounce = () => {
-              s.classList.remove('is-bouncing');
-              void s.offsetWidth;
-              s.classList.add('is-bouncing');
-            };
-            s.addEventListener('pointerenter', bounce);
-            s.addEventListener('pointerdown', bounce);
-            s.addEventListener('animationend', () => s.classList.remove('is-bouncing'));
-            word.appendChild(s);
-          }
-          frag.appendChild(word);
-        });
-        return frag;
-      };
-      const nodes = Array.from(h1.childNodes);
-      h1.innerHTML = '';
-      nodes.forEach((n) => {
-        h1.appendChild(split(n, n.nodeType === 1 && n.classList.contains('grad') ? 'grad' : ''));
+      const text = h1.textContent || '';
+      h1.textContent = '';
+      text.split(/(\s+)/).forEach((part) => {
+        if (!part) return;
+        if (/^\s+$/.test(part)) { h1.appendChild(document.createTextNode(part)); return; }
+        const word = document.createElement('span');
+        word.className = 'b-word';
+        for (const ch of part) {
+          const span = document.createElement('span');
+          span.className = 'b-char';
+          span.textContent = ch;
+          const pop = () => {
+            span.classList.remove('pop');
+            void span.offsetWidth;
+            span.classList.add('pop');
+          };
+          span.addEventListener('pointerenter', pop);
+          span.addEventListener('pointerdown', pop);
+          span.addEventListener('animationend', () => span.classList.remove('pop'));
+          word.appendChild(span);
+        }
+        h1.appendChild(word);
       });
     })();
   </script>
@@ -716,151 +684,163 @@
 
     gsap.registerPlugin(ScrollTrigger);
 
-    // Progress bar
-    const prog = document.getElementById('progress');
-    let scrollP = 0;
+    // Top scroll progress bar
+    const bar = document.getElementById('scroll-bar');
+    let scrollProg = 0;
     window.addEventListener('scroll', () => {
       const max = Math.max(1, document.body.scrollHeight - window.innerHeight);
-      scrollP = window.scrollY / max;
-      prog.style.width = `${(scrollP * 100).toFixed(1)}%`;
+      scrollProg = window.scrollY / max;
+      bar.style.width = `${(scrollProg * 100).toFixed(1)}%`;
     }, { passive: true });
 
-    // Hero kinetic entrance (right -> left)
-    gsap.from('.hero-in', {
-      x: 56, opacity: 0, duration: 0.9, stagger: 0.08, ease: 'power3.out', clearProps: 'transform'
+    // Staggered hero entrance + gentle parallax on live diff card
+    gsap.from('.hero-anim', {
+      y: 28, opacity: 0, duration: 0.85, stagger: 0.08, ease: 'power3.out', clearProps: 'transform'
+    });
+    gsap.to('.hero-card', {
+      y: -36, ease: 'none',
+      scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: 0.5 }
     });
 
-    // Right-to-left scroll-scrubbed statement band
-    gsap.fromTo('#rtl-track',
+    // Opposing scroll-scrubbed bands: Right->Left AND Left->Right
+    gsap.fromTo('#band-rtl',
       { xPercent: 16 },
-      {
-        xPercent: -48,
-        ease: 'none',
-        scrollTrigger: { trigger: '.rtl-band', start: 'top bottom', end: 'bottom top', scrub: 0.5 }
-      }
+      { xPercent: -42, ease: 'none', scrollTrigger: { trigger: '.motion-band', start: 'top bottom', end: 'bottom top', scrub: 0.45 } }
+    );
+    gsap.fromTo('#band-ltr',
+      { xPercent: -42 },
+      { xPercent: 16, ease: 'none', scrollTrigger: { trigger: '.motion-band', start: 'top bottom', end: 'bottom top', scrub: 0.45 } }
     );
 
-    // Right-to-left scroll entrance for every section element
-    document.querySelectorAll('.rtl-item').forEach((el) => {
+    // Alternating Left & Right scroll entrances across all sections
+    document.querySelectorAll('.slide-in').forEach((el, idx) => {
       gsap.fromTo(el,
-        { x: 64, opacity: 0 },
+        { x: idx % 2 === 0 ? 78 : -78, opacity: 0 },
         {
-          x: 0, opacity: 1, duration: 0.85, ease: 'power3.out',
+          x: 0, opacity: 1, duration: 0.82, ease: 'power3.out',
           scrollTrigger: { trigger: el, start: 'top 92%', once: true }
         }
       );
     });
 
-    // Custom fullscreen GLSL topographic wave-field shader (NO sphere / NO ball!)
+    // Real 3D Three.js Flowing Cyber-Terrain Wave Mesh + Floating Starfield (ZERO ball/sphere!)
     try {
-      const canvas = document.getElementById('shader-canvas');
+      const canvas = document.getElementById('ambient-canvas');
       const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.15;
+      renderer.toneMappingExposure = 1.18;
 
       const scene = new THREE.Scene();
-      const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      scene.background = new THREE.Color(0x070B14);
+      scene.fog = new THREE.FogExp2(0x070B14, 0.048);
 
-      const uniforms = {
-        uTime: { value: 0 },
-        uMouse: { value: new THREE.Vector2(0.5, 0.5) },
-        uScroll: { value: 0 },
-        uRes: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
-      };
+      const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 120);
+      camera.position.set(0, 4.6, 13.5);
+      camera.lookAt(0, 0, -4);
 
-      const mat = new THREE.ShaderMaterial({
-        uniforms,
-        vertexShader: `
-          varying vec2 vUv;
-          void main() {
-            vUv = uv;
-            gl_Position = vec4(position.xy, 0.0, 1.0);
-          }
-        `,
-        fragmentShader: `
-          uniform float uTime;
-          uniform vec2 uMouse;
-          uniform float uScroll;
-          uniform vec2 uRes;
-          varying vec2 vUv;
+      // 3D displaced glowing wireframe terrain plane
+      const planeGeo = new THREE.PlaneGeometry(46, 42, 72, 64);
+      planeGeo.rotateX(-Math.PI / 2);
+      const baseY = new Float32Array(planeGeo.attributes.position.count);
+      const posAttr = planeGeo.attributes.position;
+      for (let i = 0; i < posAttr.count; i++) {
+        baseY[i] = posAttr.getY(i);
+      }
 
-          float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
-          float noise(vec2 p) {
-            vec2 i = floor(p); vec2 f = fract(p);
-            vec2 u = f * f * (3.0 - 2.0 * f);
-            return mix(
-              mix(hash(i + vec2(0.0,0.0)), hash(i + vec2(1.0,0.0)), u.x),
-              mix(hash(i + vec2(0.0,1.0)), hash(i + vec2(1.0,1.0)), u.x),
-              u.y
-            );
-          }
-          float fbm(vec2 p) {
-            float v = 0.0; float a = 0.5;
-            for (int i = 0; i < 4; i++) {
-              v += a * noise(p);
-              p *= 2.02;
-              a *= 0.5;
-            }
-            return v;
-          }
-
-          void main() {
-            vec2 uv = vUv;
-            vec2 aspect = vec2(uRes.x / max(uRes.y, 1.0), 1.0);
-            vec2 p = (uv - 0.5) * aspect;
-            vec2 m = (uMouse - 0.5) * aspect;
-
-            float t = uTime * 0.14;
-            float wave = fbm(p * 2.1 + vec2(t, -uScroll * 1.15) - m * 0.18);
-            float contour = abs(fract(wave * 10.0) - 0.5);
-            float line = 1.0 - smoothstep(0.0, 0.045, contour);
-
-            float dMouse = length(p - m);
-            float glow = exp(-dMouse * 2.4) * 0.22;
-
-            vec3 base = vec3(0.028, 0.031, 0.036);
-            vec3 lime = vec3(0.784, 1.0, 0.0);
-            vec3 mint = vec3(0.0, 0.96, 0.63);
-            vec3 accent = mix(lime, mint, clamp(uScroll * 1.25, 0.0, 1.0));
-
-            vec3 col = base;
-            col += accent * line * 0.095;
-            col += accent * glow * (0.45 + 0.55 * wave);
-
-            gl_FragColor = vec4(col, 1.0);
-          }
-        `,
+      const terrainMat = new THREE.MeshBasicMaterial({
+        color: 0x4F8BFF,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.26,
       });
+      const terrain = new THREE.Mesh(planeGeo, terrainMat);
+      terrain.position.set(0, -2.6, -8);
+      scene.add(terrain);
 
-      const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
-      scene.add(quad);
+      // Glowing 3D cyan vertex crest particles floating above the terrain
+      const crestGeo = new THREE.BufferGeometry();
+      const crestCount = 900;
+      const crestPos = new Float32Array(crestCount * 3);
+      for (let i = 0; i < crestCount; i++) {
+        crestPos[i * 3] = (Math.random() - 0.5) * 44;
+        crestPos[i * 3 + 1] = Math.random() * 11 - 2.5;
+        crestPos[i * 3 + 2] = -Math.random() * 34 + 6;
+      }
+      crestGeo.setAttribute('position', new THREE.BufferAttribute(crestPos, 3));
+      const crestPts = new THREE.Points(
+        crestGeo,
+        new THREE.PointsMaterial({ color: 0x22D3EE, size: 0.085, transparent: true, opacity: 0.72 })
+      );
+      scene.add(crestPts);
+
+      // Subtle violet accent star dust
+      const dustGeo = new THREE.BufferGeometry();
+      const dustCount = 380;
+      const dustPos = new Float32Array(dustCount * 3);
+      for (let i = 0; i < dustCount; i++) {
+        dustPos[i * 3] = (Math.random() - 0.5) * 40;
+        dustPos[i * 3 + 1] = Math.random() * 14 - 1;
+        dustPos[i * 3 + 2] = -Math.random() * 32 + 4;
+      }
+      dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+      const dustPts = new THREE.Points(
+        dustGeo,
+        new THREE.PointsMaterial({ color: 0x8B5CF6, size: 0.11, transparent: true, opacity: 0.55 })
+      );
+      scene.add(dustPts);
 
       const resize = () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
         renderer.setSize(window.innerWidth, window.innerHeight);
-        uniforms.uRes.value.set(window.innerWidth, window.innerHeight);
       };
       window.addEventListener('resize', resize);
 
-      const targetMouse = new THREE.Vector2(0.5, 0.5);
+      const target = { x: 0, y: 0 };
+      const cur = { x: 0, y: 0 };
       window.addEventListener('pointermove', (e) => {
-        targetMouse.set(e.clientX / Math.max(1, window.innerWidth), 1.0 - e.clientY / Math.max(1, window.innerHeight));
+        target.x = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+        target.y = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
       }, { passive: true });
 
       const clock = new THREE.Clock();
-      function animate() {
-        requestAnimationFrame(animate);
-        uniforms.uTime.value = clock.getElapsedTime();
-        uniforms.uScroll.value = scrollP;
-        uniforms.uMouse.value.lerp(targetMouse, 0.06);
+      const loop = () => {
+        requestAnimationFrame(loop);
+        const t = clock.getElapsedTime();
+        cur.x += (target.x - cur.x) * 0.04;
+        cur.y += (target.y - cur.y) * 0.04;
+
+        // Real-time 3D wave terrain displacement
+        for (let i = 0; i < posAttr.count; i++) {
+          const x = posAttr.getX(i);
+          const z = posAttr.getZ(i);
+          const wave =
+            Math.sin(x * 0.24 + t * 1.15) * 0.95 +
+            Math.cos(z * 0.28 + t * 0.9) * 0.85 +
+            Math.sin((x + z) * 0.15 - t * 0.6) * 0.55;
+          posAttr.setY(i, baseY[i] + wave);
+        }
+        posAttr.needsUpdate = true;
+
+        // Smooth 3D camera fly-through linked to mouse & scroll
+        camera.position.x = cur.x * 2.8;
+        camera.position.y = 4.6 - cur.y * 1.1 - scrollProg * 1.9;
+        camera.position.z = 13.5 - scrollProg * 6.5;
+        camera.lookAt(cur.x * 0.6, -0.8 + scrollProg * 0.8, -6);
+
+        // Shift terrain tint slightly across scroll (Sapphire -> Cyan -> Violet)
+        const hue = 0.60 + scrollProg * 0.14;
+        terrainMat.color.setHSL(hue, 0.88, 0.62);
+        crestPts.rotation.y = t * 0.025 + scrollProg * 0.3;
+        dustPts.rotation.y = -t * 0.018;
+
         renderer.render(scene, camera);
-      }
-      animate();
+      };
+      loop();
     } catch (err) {
-      console.warn('Shader fallback active:', err);
-      document.body.style.background =
-        'radial-gradient(circle at 20% 20%, rgba(200,255,0,0.08), transparent 45%), #080808';
+      console.warn('3D terrain fallback:', err);
     }
   </script>
 </body>

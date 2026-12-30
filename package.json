@@ -1,5 +1,5 @@
 {
-  "name": "agent-guard-cli",
+  "name": "diffguard-ai",
   "version": "2.0.0",
   "description": "Zero-dependency safety, secret, test-integrity, and scope guard for AI coding agents.",
   "keywords": [
@@ -27,6 +27,7 @@
   "author": "PAYYAVULA KRISHNA MANOHAR",
   "type": "module",
   "bin": {
+    "diffguard-ai": "./dist/cli.js",
     "agent-guard": "./dist/cli.js"
   },
   "exports": {

@@ -77,8 +77,11 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
+const CONTROL_CHARS_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g;
+
 function escapeMarkdownCell(value: string): string {
   return value
+    .replace(CONTROL_CHARS_RE, "")
     .replace(/\r\n|\r|\n/g, " ")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")

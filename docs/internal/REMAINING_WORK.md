@@ -3,7 +3,7 @@
 Updated: 2026-12-30 (branch: `fix/audit-hardening`, uncommitted local changes)
 
 ## Requires User Decision
-- **npm package name collision:** `package.json` is currently named `agent-guard-cli` (`version: 2.0.0`). Bare `npx agent-guard` runs an unrelated npm package (`dipampaul17/AgentGuard`). Free npm candidates verified earlier: `diffguard-ai`, `patchguard-cli`, `agent-diffguard`.
+- **npm package name collision:** `package.json` has been renamed to `diffguard-ai` (`version: 2.0.0`). Bare `npx agent-guard` still runs an unrelated npm package (`dipampaul17/AgentGuard`).
 - **Publishing / pushing:** No commits or pushes made on `fix/audit-hardening` pending explicit approval.
 
 ## Untested External Runtimes

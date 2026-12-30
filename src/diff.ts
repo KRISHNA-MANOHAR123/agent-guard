@@ -1,7 +1,7 @@
 import type { DiffFile } from "./types.js";
 import { normalizePath } from "./glob.js";
 
-const HUNK_HEADER_RE = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+const HUNK_HEADER_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
 /**
  * Decodes Git C-style quoted paths including octal UTF-8 byte escapes
@@ -174,6 +174,8 @@ export function parseUnifiedDiff(diffText: string): DiffFile[] {
   let current: DiffFile | null = null;
   let oldLine = 0;
   let newLine = 0;
+  let oldRemaining = 0;
+  let newRemaining = 0;
   let inHunk = false;
 
   const pushCurrent = (): void => {
@@ -187,6 +189,8 @@ export function parseUnifiedDiff(diffText: string): DiffFile[] {
     if (line.startsWith("diff --git ")) {
       pushCurrent();
       inHunk = false;
+      oldRemaining = 0;
+      newRemaining = 0;
       const parsedHeader = parseDiffGitHeader(line);
       current = {
         path: parsedHeader.newPath ?? "",
@@ -238,16 +242,18 @@ export function parseUnifiedDiff(diffText: string): DiffFile[] {
     }
 
     const hunk = HUNK_HEADER_RE.exec(line);
-    if (hunk) {
+    if (hunk && (!inHunk || (oldRemaining <= 0 && newRemaining <= 0))) {
       oldLine = Number.parseInt(hunk[1], 10);
-      newLine = Number.parseInt(hunk[2], 10);
+      oldRemaining = hunk[2] !== undefined ? Number.parseInt(hunk[2], 10) : 1;
+      newLine = Number.parseInt(hunk[3], 10);
+      newRemaining = hunk[4] !== undefined ? Number.parseInt(hunk[4], 10) : 1;
       inHunk = true;
       continue;
     }
 
     if (!inHunk) continue;
 
-    if (line.startsWith("+") && !line.startsWith("+++")) {
+    if (line.startsWith("+") && newRemaining > 0) {
       current.lines.push({
         type: "add",
         content: line.slice(1),
@@ -255,7 +261,8 @@ export function parseUnifiedDiff(diffText: string): DiffFile[] {
       });
       current.addedLines += 1;
       newLine += 1;
-    } else if (line.startsWith("-") && !line.startsWith("---")) {
+      newRemaining -= 1;
+    } else if (line.startsWith("-") && oldRemaining > 0) {
       current.lines.push({
         type: "del",
         content: line.slice(1),
@@ -263,7 +270,8 @@ export function parseUnifiedDiff(diffText: string): DiffFile[] {
       });
       current.deletedLines += 1;
       oldLine += 1;
-    } else if (line.startsWith(" ")) {
+      oldRemaining -= 1;
+    } else if (line.startsWith(" ") && (oldRemaining > 0 || newRemaining > 0)) {
       current.lines.push({
         type: "context",
         content: line.slice(1),
@@ -272,6 +280,12 @@ export function parseUnifiedDiff(diffText: string): DiffFile[] {
       });
       oldLine += 1;
       newLine += 1;
+      if (oldRemaining > 0) oldRemaining -= 1;
+      if (newRemaining > 0) newRemaining -= 1;
+    }
+
+    if (oldRemaining <= 0 && newRemaining <= 0) {
+      inHunk = false;
     }
   }
 

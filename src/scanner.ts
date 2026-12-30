@@ -164,12 +164,39 @@ export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult
           suggestion: "Keep tests intact or confirm the deletion was explicitly requested.",
         });
       }
+      if (isAgentGuardConfigPath(file.path) || (file.oldPath && isAgentGuardConfigPath(file.oldPath))) {
+        findings.push({
+          ruleId: "scope/config-tamper",
+          severity: "high",
+          category: "scope",
+          file: file.path,
+          line: 1,
+          message: "Guard configuration was deleted in diff — policy edits cannot self-approve.",
+          suggestion: "Revert policy changes or review them separately against the base commit.",
+        });
+      }
       continue;
     }
 
-    // Detect attempts to weaken .agent-guard.json in the diff (ANY policy key!)
+    // Detect attempts to weaken .agent-guard.json in the diff (ANY policy key,
+    // plus add/rename). Never allow disabledRules to silence this rule.
     const isConfigFile = isAgentGuardConfigPath(file.path);
-    if (isConfigFile && !disabled.has("scope/config-tamper")) {
+    const wasConfigFile = Boolean(file.oldPath && isAgentGuardConfigPath(file.oldPath));
+    if (
+      (isConfigFile || wasConfigFile) &&
+      (file.status === "renamed" || file.status === "added")
+    ) {
+      findings.push({
+        ruleId: "scope/config-tamper",
+        severity: "high",
+        category: "scope",
+        file: file.path,
+        line: 1,
+        message: `Guard configuration was ${file.status} in diff — policy edits cannot self-approve.`,
+        suggestion: "Revert policy changes or review them separately against the base commit.",
+      });
+    }
+    if (isConfigFile) {
       for (const line of file.lines) {
         if (line.type !== "add") continue;
         if (CONFIG_TAMPER_KEY_RE.test(line.content)) {

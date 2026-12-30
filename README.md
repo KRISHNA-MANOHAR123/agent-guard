@@ -7,7 +7,7 @@
 ![CI](https://github.com/KRISHNA-MANOHAR123/diffguard-ai/actions/workflows/ci.yml/badge.svg)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Runtime Deps: 0](https://img.shields.io/badge/runtime%20deps-0-brightgreen.svg)
-![Tests: 65/65](https://img.shields.io/badge/tests-65%2F65%20passing-success.svg)
+![Tests: 83/83](https://img.shields.io/badge/tests-83%2F83%20passing-success.svg)
 
 [Live Site](https://krishna-manohar123.github.io/diffguard-ai/) &middot; [Quick Start](#quick-start) &middot; [What It Checks](#what-it-checks) &middot; [Known Limitations](#known-limitations)
 
@@ -28,7 +28,7 @@ npx github:KRISHNA-MANOHAR123/diffguard-ai scan
 dg                  # scan working tree + untracked files
 dg --staged         # scan staged changes only
 dg init --hook      # create .agent-guard.json + git pre-commit hook
-dg verify --base origin/main  # run node --test and fail if fewer tests ran than base
+dg verify --base origin/main -- dist/*.test.js  # run node --test on built tests and compare vs base
 dg mcp              # start zero-dependency stdio MCP server
 ```
 

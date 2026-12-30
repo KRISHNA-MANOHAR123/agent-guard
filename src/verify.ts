@@ -192,10 +192,19 @@ export interface VerifyAgainstBaseResult extends VerifyResult {
  *
  * Always ignores `.agent-guard.json` so PR/uncommitted config cannot weaken verify.
  */
+const SAFE_GIT_REF_RE = /^[A-Za-z0-9._/~^@:-]+$/;
+
 export function runNodeTestVerifyAgainstBase(
   testArgs: string[],
   opts: { cwd?: string; baseRef: string; minTests?: number; maxSkipped?: number }
 ): VerifyAgainstBaseResult {
+  if (
+    !opts.baseRef ||
+    opts.baseRef.startsWith("-") ||
+    !SAFE_GIT_REF_RE.test(opts.baseRef)
+  ) {
+    throw new Error(`Invalid base git ref "${opts.baseRef}".`);
+  }
   const cwd = path.resolve(opts.cwd ?? process.cwd());
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "dg-verify-base-"));
   const worktreeDir = path.join(tmpRoot, "base");

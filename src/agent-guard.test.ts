@@ -4,11 +4,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { AuditLog } from "./audit.js";
+import { authorizeOperation, parseShellCommand } from "./auth.js";
 import { DEFAULT_CONFIG } from "./config.js";
 import { parseUnifiedDiff } from "./diff.js";
 import { formatHuman, formatJson } from "./format.js";
 import { matchesAnyGlob } from "./glob.js";
+import { validatePolicy } from "./policy.js";
+import { formatMarkdown } from "./report.js";
 import { scanDiff } from "./scanner.js";
+import { runNodeTestVerifyAgainstBase } from "./verify.js";
 
 function makeDiff(filePath: string, addedLines: string[], status: "new" | "mod" = "mod"): string {
   const header =
@@ -236,5 +241,151 @@ describe("security regression tests", () => {
     assert.ok(ids.includes("error/empty-catch"), "should catch multi-line empty catch");
     assert.ok(ids.includes("secret/unquoted-env-assignment"), "should catch unquoted DB_PASSWORD=");
     assert.equal(formatJson(result).includes(fakePass), false, "unquoted password must be redacted");
+  });
+
+  it("enforces protectedPaths and config-tamper detection case-insensitively", () => {
+    const diff =
+      makeDiff(".GITHUB/WORKFLOWS/ci.yml", ["run: echo hi"]) +
+      makeDiff(".ENV", ["FOO=bar"]) +
+      makeDiff(".AGENT-GUARD.JSON", [`  "failOn": "none",`]);
+
+    const result = scanDiff(diff, { ...DEFAULT_CONFIG, failOn: "none" });
+    assert.equal(result.passed, false);
+    assert.ok(
+      result.findings.some((f) => f.file === ".GITHUB/WORKFLOWS/ci.yml" && f.ruleId === "scope/protected-path")
+    );
+    assert.ok(
+      result.findings.some((f) => f.file === ".ENV" && f.ruleId === "scope/protected-path")
+    );
+    assert.ok(
+      result.findings.some((f) => f.file === ".AGENT-GUARD.JSON" && f.ruleId === "scope/config-tamper")
+    );
+  });
+
+  it("blocks quoted rm -rf targets, full-path dangerous commands, and handles escaped quotes", () => {
+    const quotedRoot = authorizeOperation({
+      tool: "Bash",
+      operation: "exec",
+      command: 'rm -rf "/"',
+      taskId: "t-sec-1",
+    });
+    assert.equal(quotedRoot.decision, "DENY");
+
+    const quotedHome = authorizeOperation({
+      tool: "Bash",
+      operation: "exec",
+      command: 'rm --recursive --force "~"',
+      taskId: "t-sec-2",
+    });
+    assert.equal(quotedHome.decision, "DENY");
+
+    const fullPathRm = authorizeOperation({
+      tool: "Bash",
+      operation: "read",
+      command: "/bin/rm temp.txt",
+      taskId: "t-sec-3",
+    });
+    assert.equal(fullPathRm.decision, "REQUIRE_APPROVAL");
+
+    const parsed = parseShellCommand('echo \\"hello\\"');
+    assert.equal(parsed.unclosedQuote, false);
+    assert.deepEqual(parsed.segments, [["echo", '"hello"']]);
+  });
+
+  it("rejects flag-like git refs in CLI and verify", () => {
+    const cliPath = path.resolve(process.cwd(), "dist", "cli.js");
+    assert.throws(
+      () =>
+        execFileSync(process.execPath, [cliPath, "scan", "--base", "--output=/tmp/x"], {
+          encoding: "utf8",
+          stdio: "pipe",
+        }),
+      /Invalid --base/
+    );
+    assert.throws(
+      () =>
+        execFileSync(process.execPath, [cliPath, "scan", "--range", "--ext-diff"], {
+          encoding: "utf8",
+          stdio: "pipe",
+        }),
+      /Invalid --range/
+    );
+    assert.throws(
+      () =>
+        execFileSync(process.execPath, [cliPath, "scan", "--config", "../outside.json"], {
+          encoding: "utf8",
+          stdio: "pipe",
+        }),
+      /Invalid --config/
+    );
+    assert.throws(
+      () => runNodeTestVerifyAgainstBase([], { baseRef: "--exec=id" }),
+      /Invalid base git ref/
+    );
+  });
+
+  it("rejects ReDoS-prone and overlong customRules regexes in validatePolicy", () => {
+    const redos = validatePolicy({
+      version: 1,
+      customRules: [
+        {
+          id: "custom/bad",
+          pattern: "(a+)+$",
+          severity: "high",
+          category: "dangerous",
+          message: "Bad pattern",
+        },
+      ],
+    });
+    assert.equal(redos.valid, false);
+    assert.ok(redos.errors.some((e) => e.includes("nested quantifiers")));
+
+    const tooLong = validatePolicy({
+      version: 1,
+      customRules: [
+        {
+          id: "custom/long",
+          pattern: "a".repeat(300),
+          severity: "low",
+          category: "debug",
+          message: "Too long",
+        },
+      ],
+    });
+    assert.equal(tooLong.valid, false);
+    assert.ok(tooLong.errors.some((e) => e.includes("maximum length")));
+  });
+
+  it("sanitizes newlines and HTML tags in Markdown table reports and audit exports", () => {
+    const result = scanDiff(makeDiff("src/a.ts", ["console.log('x');"]), DEFAULT_CONFIG);
+    result.findings[0].message = "line1\n| <script>alert(1)</script>";
+    const md = formatMarkdown(result);
+    assert.equal(md.includes("<script>"), false);
+    assert.ok(md.includes("&lt;script&gt;"));
+
+    const log = new AuditLog();
+    log.record({
+      taskId: "task\n1",
+      type: "policy_evaluation",
+      decision: "DENY",
+      reason: "bad\n<img src=x>",
+    });
+    const auditMd = log.exportMarkdown();
+    assert.equal(auditMd.includes("<img"), false);
+    assert.ok(auditMd.includes("&lt;img src=x&gt;"));
+  });
+
+  it("generates a local pre-commit hook without unpinned npx github execution", () => {
+    const cliPath = path.resolve(process.cwd(), "dist", "cli.js");
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "agent-guard-hook-"));
+    try {
+      execFileSync("git", ["init", "-b", "main"], { cwd: tmp, stdio: "ignore" });
+      execFileSync(process.execPath, [cliPath, "init", "--hook"], { cwd: tmp, encoding: "utf8" });
+      const hookContent = fs.readFileSync(path.join(tmp, ".git", "hooks", "pre-commit"), "utf8");
+      assert.equal(hookContent.includes("npx --yes github:"), false);
+      assert.ok(hookContent.includes("diffguard-ai scan --staged"));
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

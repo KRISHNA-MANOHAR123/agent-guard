@@ -21,6 +21,44 @@ const VALID_THRESHOLDS = new Set<FailThreshold>([
   "none",
 ]);
 
+const SAFE_GIT_REF_RE = /^[A-Za-z0-9._/~^@:-]+$/;
+
+function validateGitRef(value: string, flagName: string): string {
+  if (!value || value.startsWith("-") || !SAFE_GIT_REF_RE.test(value)) {
+    throw new CliError(
+      `Invalid ${flagName} value "${value}": must be a valid git ref without leading '-'.`,
+      EXIT_CODES.INVALID_CONFIG
+    );
+  }
+  return value;
+}
+
+function validateConfigPath(configPath: string, cwd = process.cwd()): string {
+  if (!configPath || configPath.includes("\0")) {
+    throw new CliError("Invalid --config path.", EXIT_CODES.INVALID_CONFIG);
+  }
+  const repoRoot = fs.realpathSync(cwd);
+  const resolved = path.resolve(repoRoot, configPath);
+  const rel = path.relative(repoRoot, resolved);
+  if (rel.startsWith("..") || path.isAbsolute(rel)) {
+    throw new CliError(
+      `Invalid --config path "${configPath}": must stay inside the repository root.`,
+      EXIT_CODES.INVALID_CONFIG
+    );
+  }
+  if (fs.existsSync(resolved)) {
+    const realTarget = fs.realpathSync(resolved);
+    const realRel = path.relative(repoRoot, realTarget);
+    if (realRel.startsWith("..") || path.isAbsolute(realRel)) {
+      throw new CliError(
+        `Invalid --config path "${configPath}": symlink resolves outside the repository root.`,
+        EXIT_CODES.INVALID_CONFIG
+      );
+    }
+  }
+  return resolved;
+}
+
 class CliError extends Error {
   constructor(
     message: string,
@@ -174,12 +212,12 @@ function parseArgs(argv: string[]): CliOptions {
       case "--base":
         i += 1;
         if (!argv[i]) throw new CliError("Missing value for --base", EXIT_CODES.INVALID_CONFIG);
-        opts.base = argv[i];
+        opts.base = validateGitRef(argv[i], "--base");
         break;
       case "--range":
         i += 1;
         if (!argv[i]) throw new CliError("Missing value for --range", EXIT_CODES.INVALID_CONFIG);
-        opts.range = argv[i];
+        opts.range = validateGitRef(argv[i], "--range");
         break;
       case "--config":
         i += 1;
@@ -283,15 +321,17 @@ function buildUntrackedDiffs(): string {
     maxBuffer: 5 * 1024 * 1024,
   });
 
-  const repoRoot = process.cwd();
+  const repoRoot = fs.realpathSync(process.cwd());
   const chunks: string[] = [];
   for (const relPath of listOut.split(/\r?\n/)) {
     const trimmed = relPath.trim();
     if (!trimmed) continue;
     try {
       const fullPath = path.resolve(repoRoot, trimmed);
-      // Do not follow paths escaping the repository root
+      // Do not follow paths escaping the repository root (including via parent symlinks)
       if (!fullPath.startsWith(repoRoot + path.sep) && fullPath !== repoRoot) continue;
+      const realParent = fs.realpathSync(path.dirname(fullPath));
+      if (!realParent.startsWith(repoRoot + path.sep) && realParent !== repoRoot) continue;
       const stat = fs.lstatSync(fullPath);
       if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 2 * 1024 * 1024) continue;
       const buf = fs.readFileSync(fullPath);
@@ -387,7 +427,16 @@ function runInit(opts: CliOptions): number {
       const script = [
         "#!/bin/sh",
         "# Installed by diffguard-ai init --hook",
-        "npx --yes github:KRISHNA-MANOHAR123/diffguard-ai scan --staged",
+        "if command -v diffguard-ai >/dev/null 2>&1; then",
+        "  diffguard-ai scan --staged",
+        "elif command -v dg >/dev/null 2>&1; then",
+        "  dg scan --staged",
+        "elif [ -f ./dist/cli.js ]; then",
+        "  node ./dist/cli.js scan --staged",
+        "else",
+        "  echo \"diffguard-ai not installed locally. Install it with: npm install -D diffguard-ai\" >&2",
+        "  exit 1",
+        "fi",
         "",
       ].join("\n");
       fs.writeFileSync(hookFile, script, { encoding: "utf8", mode: 0o755 });
@@ -511,7 +560,8 @@ function main(): number {
         disabledRules: [],
       };
     } else {
-      loaded = loadConfig(opts.configPath);
+      const safeConfigPath = opts.configPath ? validateConfigPath(opts.configPath) : undefined;
+      loaded = loadConfig(safeConfigPath);
     }
   } catch (err) {
     throw new CliError(

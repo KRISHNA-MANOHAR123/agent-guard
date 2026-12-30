@@ -45,6 +45,47 @@ const DENIED_COMMAND_RE =
   /\brm\s+(?:-[a-zA-Z]*(?:rf|fr)[a-zA-Z]*|-[a-zA-Z]*r[a-zA-Z]*\s+-[a-zA-Z]*f[a-zA-Z]*|-[a-zA-Z]*f[a-zA-Z]*\s+-[a-zA-Z]*r[a-zA-Z]*)\s+(?:\/|~|\$HOME|\*)/;
 const PIPE_TO_SHELL_RE = /\b(?:curl|wget)\b[^|]*\|\s*(?:sh|bash|zsh|pwsh|powershell)\b/i;
 
+const DANGEROUS_BASE_COMMANDS = new Set([
+  "sudo",
+  "su",
+  "chmod",
+  "chown",
+  "rm",
+  "del",
+  "rmdir",
+  "terraform",
+  "kubectl",
+]);
+
+function commandBaseName(raw: string): string {
+  const normalized = raw.replace(/\\/g, "/");
+  const lastSlash = normalized.lastIndexOf("/");
+  const base = (lastSlash >= 0 ? normalized.slice(lastSlash + 1) : normalized).toLowerCase();
+  return base.endsWith(".exe") ? base.slice(0, -4) : base;
+}
+
+function segmentDeletesRootOrHome(seg: string[]): boolean {
+  if (seg.length === 0) return false;
+  if (commandBaseName(seg[0]) !== "rm") return false;
+  let hasRecursive = false;
+  let hasForce = false;
+  let hasDangerousTarget = false;
+  for (let i = 1; i < seg.length; i += 1) {
+    const tok = seg[i];
+    if (tok === "--recursive") {
+      hasRecursive = true;
+    } else if (tok === "--force") {
+      hasForce = true;
+    } else if (/^-[a-zA-Z]+$/.test(tok)) {
+      if (tok.includes("r") || tok.includes("R")) hasRecursive = true;
+      if (tok.includes("f")) hasForce = true;
+    } else if (tok === "/" || tok === "~" || tok === "$HOME" || tok === "*") {
+      hasDangerousTarget = true;
+    }
+  }
+  return hasRecursive && hasForce && hasDangerousTarget;
+}
+
 /**
  * Splits a shell command into argument segments and tracks chaining, piping,
  * redirection, backgrounding, newlines, and unclosed quotes WITHOUT executing
@@ -90,6 +131,12 @@ export function parseShellCommand(command: string): ParsedShellCommand {
         hasCommandSubstitution = true;
       }
       currentTok += ch;
+      continue;
+    }
+
+    if (ch === "\\" && next !== undefined) {
+      currentTok += next;
+      i += 1;
       continue;
     }
 
@@ -247,7 +294,11 @@ export function authorizeOperation(
         return failClosed("Malformed command: unclosed quote detected (fail-closed).");
       }
 
-      if (DENIED_COMMAND_RE.test(cmd) || PIPE_TO_SHELL_RE.test(cmd)) {
+      if (
+        DENIED_COMMAND_RE.test(cmd) ||
+        PIPE_TO_SHELL_RE.test(cmd) ||
+        parsed.segments.some((seg) => segmentDeletesRootOrHome(seg))
+      ) {
         return {
           decision: "DENY",
           reason: "Destructive command or remote pipe-to-shell execution is blocked.",
@@ -273,16 +324,14 @@ export function authorizeOperation(
         };
       }
 
-      const firstArg = parsed.segments[0]?.[0]?.toLowerCase() ?? "";
-      if (
-        !approved &&
-        ["sudo", "su", "chmod", "chown", "rm", "del", "rmdir", "terraform", "kubectl"].includes(
-          firstArg
-        )
-      ) {
+      const dangerousSeg = parsed.segments.find((seg) =>
+        seg.length > 0 && DANGEROUS_BASE_COMMANDS.has(commandBaseName(seg[0]))
+      );
+      if (!approved && dangerousSeg) {
+        const baseCmd = commandBaseName(dangerousSeg[0]);
         return {
           decision: "REQUIRE_APPROVAL",
-          reason: `Command "${firstArg}" modifies system/filesystem/infra state and requires human approval.`,
+          reason: `Command "${baseCmd}" modifies system/filesystem/infra state and requires human approval.`,
           taskId: request.taskId,
           tool: request.tool,
           operation: request.operation,

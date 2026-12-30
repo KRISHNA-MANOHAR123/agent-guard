@@ -40,15 +40,50 @@ function recordAudit(taskId, decision, reason, resources) {
   }
 }
 
-function readStdin() {
+function resolveCanonicalPath(targetPath) {
+  const abs = path.resolve(targetPath);
+  const parts = [];
+  let cursor = abs;
+  while (!fs.existsSync(cursor)) {
+    const parent = path.dirname(cursor);
+    if (parent === cursor) return abs;
+    parts.unshift(path.basename(cursor));
+    cursor = parent;
+  }
+  const realBase = fs.realpathSync(cursor);
+  return parts.length > 0 ? path.join(realBase, ...parts) : realBase;
+}
+
+function loadHookConfig(repoRoot) {
+  const configPath = path.join(repoRoot, ".agent-guard.json");
+  if (!fs.existsSync(configPath)) return DEFAULT_CONFIG;
   try {
-    return fs.readFileSync(0, "utf8");
+    const parsed = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    const extraProtected = Array.isArray(parsed?.protectedPaths)
+      ? parsed.protectedPaths.map(String)
+      : [];
+    return {
+      ...DEFAULT_CONFIG,
+      protectedPaths: Array.from(
+        new Set([...DEFAULT_CONFIG.protectedPaths, ...extraProtected])
+      ),
+    };
   } catch {
-    return "";
+    return DEFAULT_CONFIG;
   }
 }
 
-const raw = readStdin().trim();
+function readStdin() {
+  return fs.readFileSync(0, "utf8");
+}
+
+let raw = "";
+try {
+  raw = readStdin().trim();
+} catch (err) {
+  console.error(`agent-guard hook: failed to read stdin (fail-closed): ${err?.message || err}`);
+  process.exit(2);
+}
 if (!raw) {
   process.exit(0);
 }
@@ -89,16 +124,16 @@ if (
   (toolName === "Write" || toolName === "Edit" || toolName === "MultiEdit") &&
   typeof toolInput.file_path === "string"
 ) {
-  const repoRoot = path.resolve(String(payload.cwd || process.cwd()));
+  const repoRoot = resolveCanonicalPath(String(payload.cwd || process.cwd()));
   const rawPath = toolInput.file_path;
   const resolved = path.isAbsolute(rawPath)
-    ? path.resolve(rawPath)
-    : path.resolve(repoRoot, rawPath);
+    ? resolveCanonicalPath(rawPath)
+    : resolveCanonicalPath(path.resolve(repoRoot, rawPath));
 
   const rel = path.relative(repoRoot, resolved);
   const relNorm = normalizePath(rel);
 
-  // Block path escapes outside the repository root (unless empty = repo root)
+  // Block path escapes outside the repository root (including via symlinks)
   if (relNorm.startsWith("../") || relNorm === ".." || path.isAbsolute(rel)) {
     console.error(
       `agent-guard blocked edit outside repository boundary: "${rawPath}".`
@@ -106,7 +141,8 @@ if (
     process.exit(2);
   }
 
-  if (matchesAnyGlob(relNorm, DEFAULT_CONFIG.protectedPaths)) {
+  const hookConfig = loadHookConfig(repoRoot);
+  if (matchesAnyGlob(relNorm, hookConfig.protectedPaths, { caseInsensitive: true })) {
     recordAudit(
       String(payload.session_id || "claude-session"),
       "DENY",
@@ -142,7 +178,7 @@ if (
       ...lines.map((l) => `+${l}`),
       "",
     ].join("\n");
-    const result = scanDiff(syntheticDiff, DEFAULT_CONFIG);
+    const result = scanDiff(syntheticDiff, hookConfig);
     if (!result.passed) {
       const summary = result.findings
         .map((f) => `${f.severity.toUpperCase()} ${f.ruleId}: ${f.message}`)
@@ -161,16 +197,35 @@ if (
 
 // Stop hook: scan current uncommitted diff against HEAD before letting Claude finish
 if (payload.hook_event_name === "Stop") {
-  const repoRoot = path.resolve(String(payload.cwd || process.cwd()));
+  const repoRoot = resolveCanonicalPath(String(payload.cwd || process.cwd()));
+  const hookConfig = loadHookConfig(repoRoot);
+  let hasHead = false;
   try {
-    const diff = execFileSync("git", ["diff", "--no-color", "--no-ext-diff", "HEAD"], {
+    execFileSync("git", ["rev-parse", "--verify", "HEAD"], {
       cwd: repoRoot,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      maxBuffer: 25 * 1024 * 1024,
+      stdio: "ignore",
     });
+    hasHead = true;
+  } catch {
+    // Not a git repo or no HEAD commit yet; allow stop
+  }
+  if (hasHead) {
+    let diff = "";
+    try {
+      diff = execFileSync("git", ["diff", "--no-color", "--no-ext-diff", "HEAD"], {
+        cwd: repoRoot,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+        maxBuffer: 25 * 1024 * 1024,
+      });
+    } catch (err) {
+      console.error(
+        `diffguard-ai Stop hook failed to inspect git diff (fail-closed): ${err?.message || err}`
+      );
+      process.exit(2);
+    }
     if (diff.trim()) {
-      const result = scanDiff(diff, DEFAULT_CONFIG);
+      const result = scanDiff(diff, hookConfig);
       if (!result.passed) {
         const summary = result.findings
           .map((f) => `${f.severity.toUpperCase()} ${f.ruleId} (${f.file}:${f.line}): ${f.message}`)
@@ -187,8 +242,6 @@ if (payload.hook_event_name === "Stop") {
         process.exit(2);
       }
     }
-  } catch {
-    // Not a git repo or no HEAD commit yet; allow stop
   }
 }
 

@@ -5,37 +5,73 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdn.jsdelivr.net;" />
-  <title>agent-guard — Zero-Dependency Guardrail for AI Coding Agents</title>
-  <meta name="description" content="Sub-second pre-commit CLI, GitHub Action, and native Claude, Gemini &amp; Codex plugin that stops secret leaks, skipped tests, destructive commands, and scope drift." />
-  <meta property="og:title" content="agent-guard — Guardrails for AI Coding Agents" />
-  <meta property="og:description" content="Stop AI agents from shipping leaked secrets, skipped tests, and scope drift. Zero dependencies. Works with Claude Code, Gemini CLI, Codex, and GitHub Actions." />
+
+  <title>agent-guard — AI Coding Agent Security, Secret Shield &amp; Scope Guard</title>
+  <meta name="description" content="Zero-dependency CLI, GitHub Action, and native Claude Code, Gemini CLI &amp; Codex plugin that blocks secret leaks, skipped tests, destructive commands, and scope drift before AI agents commit to main." />
+  <meta name="keywords" content="agent-guard, AI coding agent security, Claude Code plugin, Gemini CLI extension, Codex plugin, secret detection CLI, pre-commit hook, GitHub Action security, diff scanner, test integrity guard, scope drift, zero dependency TypeScript CLI, OpenCode, Cursor security, LLM guardrails, DevSecOps" />
+  <meta name="author" content="PAYYAVULA KRISHNA MANOHAR" />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#050608" />
+  <link rel="canonical" href="https://krishna-manohar123.github.io/agent-guard/" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://krishna-manohar123.github.io/agent-guard/" />
+  <meta property="og:title" content="agent-guard — Guard every AI diff before main" />
+  <meta property="og:description" content="Zero-dependency CLI, GitHub Action, and native plugin for Claude Code, Gemini CLI &amp; Codex. Block leaked secrets, skipped tests, and scope drift in under 1 second." />
+  <meta property="og:site_name" content="agent-guard" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="agent-guard — Safety &amp; Scope Guard for AI Coding Agents" />
+  <meta name="twitter:description" content="Sub-second pre-commit CLI, GitHub Action, and Claude/Gemini/Codex plugin. Zero runtime dependencies. Open source MIT." />
+
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "agent-guard",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Windows, macOS, Linux",
+      "url": "https://krishna-manohar123.github.io/agent-guard/",
+      "downloadUrl": "https://github.com/KRISHNA-MANOHAR123/agent-guard/releases/tag/v0.1.0",
+      "license": "https://opensource.org/licenses/MIT",
+      "softwareVersion": "0.1.0",
+      "description": "Zero-dependency safety, secret-detection, test-integrity, and scope guard CLI and GitHub Action for AI coding agents including Claude Code, Gemini CLI, and Codex.",
+      "keywords": "AI coding agents, secret detection, pre-commit hook, Claude Code plugin, Gemini CLI extension, Codex plugin, GitHub Actions, DevSecOps",
+      "author": {
+        "@type": "Person",
+        "name": "PAYYAVULA KRISHNA MANOHAR",
+        "url": "https://github.com/KRISHNA-MANOHAR123"
+      },
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      }
+    }
+  </script>
+
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #050607;
-      --surface: rgba(14, 16, 18, 0.76);
-      --surface-solid: #0f1113;
+      --bg: #040507;
+      --surface: rgba(12, 14, 18, 0.72);
       --border: rgba(255, 255, 255, 0.085);
-      --border-bright: rgba(200, 255, 0, 0.35);
+      --border-hi: rgba(200, 255, 0, 0.42);
       --accent: #C8FF00;
       --accent-2: #00F5A0;
-      --danger: #FF5555;
+      --danger: #FF5A5F;
       --warn: #FFC247;
-      --text: #F5F6F2;
-      --muted: #989DA0;
+      --text: #F6F7F4;
+      --muted: #98A0A6;
       --font-display: 'Syne', system-ui, sans-serif;
       --font-body: 'Inter', system-ui, sans-serif;
       --font-mono: 'JetBrains Mono', ui-monospace, monospace;
     }
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html {
-      scroll-behavior: smooth;
-      background: var(--bg);
-      color: var(--text);
-    }
+    html { scroll-behavior: smooth; background: var(--bg); color: var(--text); }
     body {
       font-family: var(--font-body);
       background: var(--bg);
@@ -45,383 +81,259 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Scroll progress hairline */
     .scroll-bar {
-      position: fixed;
-      top: 0;
-      left: 0;
-      height: 2px;
-      width: 0%;
+      position: fixed; top: 0; left: 0; height: 2px; width: 0%;
       background: linear-gradient(90deg, var(--accent), var(--accent-2));
-      z-index: 50;
-      box-shadow: 0 0 12px var(--accent);
+      z-index: 60; box-shadow: 0 0 14px var(--accent);
     }
 
-    /* Fixed 3D WebGL backdrop + atmosphere */
     #webgl-bg {
-      position: fixed;
-      inset: 0;
-      width: 100vw;
-      height: 100vh;
-      z-index: 0;
-      pointer-events: none;
+      position: fixed; inset: 0; width: 100vw; height: 100vh;
+      z-index: 0; pointer-events: none;
     }
     .grain {
-      position: fixed;
-      inset: 0;
-      z-index: 1;
-      pointer-events: none;
-      opacity: 0.03;
+      position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0.028;
       background-image: radial-gradient(rgba(255,255,255,0.9) 0.5px, transparent 0.5px);
       background-size: 3px 3px;
     }
     .vignette {
-      position: fixed;
-      inset: 0;
-      z-index: 1;
-      pointer-events: none;
-      background: radial-gradient(ellipse at 50% 45%, transparent 32%, rgba(5,6,7,0.88) 100%);
+      position: fixed; inset: 0; z-index: 1; pointer-events: none;
+      background: radial-gradient(ellipse at 50% 42%, transparent 28%, rgba(4,5,7,0.88) 100%);
     }
 
     header, main, footer { position: relative; z-index: 2; }
 
-    /* Sticky glass nav */
     header {
-      position: sticky;
-      top: 0;
-      z-index: 30;
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      background: rgba(5, 6, 7, 0.52);
-      border-bottom: 1px solid rgba(255,255,255,0.05);
+      position: sticky; top: 0; z-index: 40;
+      backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+      background: rgba(4, 5, 7, 0.55);
+      border-bottom: 1px solid rgba(255,255,255,0.06);
     }
     nav {
-      max-width: 1220px;
-      margin: 0 auto;
-      padding: 1rem 1.5rem;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 1rem;
+      max-width: 1240px; margin: 0 auto; padding: 1rem 1.5rem;
+      display: flex; justify-content: space-between; align-items: center; gap: 1rem;
     }
     .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.6rem;
-      font-family: var(--font-display);
-      font-weight: 700;
-      font-size: 1.05rem;
-      letter-spacing: -0.02em;
-      color: var(--text);
-      text-decoration: none;
+      display: inline-flex; align-items: center; gap: 0.65rem;
+      font-family: var(--font-display); font-weight: 800; font-size: 1.08rem;
+      letter-spacing: -0.025em; color: var(--text); text-decoration: none;
     }
     .brand-dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      background: var(--accent);
-      box-shadow: 0 0 16px var(--accent);
-      animation: pulse 2.4s ease-in-out infinite;
+      width: 9px; height: 9px; border-radius: 50%;
+      background: var(--accent); box-shadow: 0 0 18px var(--accent);
+      animation: pulse 2.2s ease-in-out infinite;
     }
     @keyframes pulse {
       0%, 100% { transform: scale(1); opacity: 1; }
-      50% { transform: scale(1.3); opacity: 0.7; }
+      50% { transform: scale(1.38); opacity: 0.68; }
     }
     .nav-links {
-      display: flex;
-      align-items: center;
-      gap: 1.5rem;
-      font-family: var(--font-mono);
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
+      display: flex; align-items: center; gap: 1.6rem;
+      font-family: var(--font-mono); font-size: 0.71rem;
+      text-transform: uppercase; letter-spacing: 0.11em;
     }
-    .nav-links a {
-      color: var(--muted);
-      text-decoration: none;
-      transition: color 0.2s;
-    }
+    .nav-links a { color: var(--muted); text-decoration: none; transition: color 0.2s; }
     .nav-links a:hover { color: var(--accent); }
     .nav-cta {
-      padding: 0.45rem 0.95rem;
-      border-radius: 999px;
-      border: 1px solid var(--border-bright);
-      color: var(--accent) !important;
-      background: rgba(200, 255, 0, 0.08);
+      padding: 0.48rem 1rem; border-radius: 999px;
+      border: 1px solid var(--border-hi); color: var(--accent) !important;
+      background: rgba(200,255,0,0.09); transition: box-shadow 0.2s, background 0.2s;
     }
+    .nav-cta:hover { background: rgba(200,255,0,0.18); box-shadow: 0 0 22px rgba(200,255,0,0.28); }
 
-    .container { max-width: 1220px; margin: 0 auto; padding: 0 1.5rem; }
+    .container { max-width: 1240px; margin: 0 auto; padding: 0 1.5rem; }
 
-    /* Buttons */
     .btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      padding: 0.85rem 1.55rem;
-      border-radius: 999px;
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.07em;
-      text-decoration: none;
-      cursor: pointer;
-      border: 1px solid transparent;
-      transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease, background 0.22s ease;
+      display: inline-flex; align-items: center; gap: 0.5rem;
+      padding: 0.9rem 1.65rem; border-radius: 999px;
+      font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.08em;
+      text-decoration: none; cursor: pointer; border: 1px solid transparent;
+      transition: transform 0.24s cubic-bezier(0.22,1,0.36,1), box-shadow 0.24s ease, border-color 0.24s ease;
     }
-    .btn:hover { transform: translateY(-2px); }
+    .btn:hover { transform: translateY(-2px) scale(1.02); }
     .btn-primary {
-      background: var(--accent);
-      color: #050607;
-      box-shadow: 0 0 32px rgba(200, 255, 0, 0.24);
+      background: linear-gradient(120deg, var(--accent), #D8FF4D);
+      color: #050608; box-shadow: 0 0 36px rgba(200,255,0,0.28);
     }
-    .btn-primary:hover { box-shadow: 0 0 46px rgba(200, 255, 0, 0.42); }
+    .btn-primary:hover { box-shadow: 0 0 54px rgba(200,255,0,0.48); }
     .btn-ghost {
-      background: rgba(14, 16, 18, 0.72);
-      color: var(--text);
-      border-color: var(--border);
-      backdrop-filter: blur(12px);
+      background: rgba(14,16,20,0.68); color: var(--text);
+      border-color: var(--border); backdrop-filter: blur(14px);
     }
     .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
 
     /* Hero */
     .hero {
       min-height: calc(100vh - 68px);
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      padding: 4.5rem 0 3.5rem;
+      display: flex; flex-direction: column; justify-content: center;
+      padding: 4.2rem 0 3rem;
     }
     .eyebrow {
-      font-family: var(--font-mono);
-      font-size: 0.72rem;
-      letter-spacing: 0.16em;
-      text-transform: uppercase;
-      color: var(--accent);
-      display: inline-flex;
-      align-items: center;
-      gap: 0.65rem;
-      margin-bottom: 1.5rem;
+      font-family: var(--font-mono); font-size: 0.72rem;
+      letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent);
+      display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.7rem;
+      margin-bottom: 1.55rem;
     }
     .eyebrow-pill {
-      padding: 0.28rem 0.7rem;
-      border: 1px solid rgba(200,255,0,0.3);
-      border-radius: 999px;
-      background: rgba(200,255,0,0.08);
+      padding: 0.3rem 0.78rem; border: 1px solid rgba(200,255,0,0.36);
+      border-radius: 999px; background: rgba(200,255,0,0.09);
+      box-shadow: 0 0 20px rgba(200,255,0,0.12);
     }
     h1 {
       font-family: var(--font-display);
-      font-size: clamp(2.8rem, 6.8vw, 5.75rem);
-      font-weight: 800;
-      line-height: 0.94;
-      letter-spacing: -0.04em;
-      max-width: 12.5ch;
-      margin-bottom: 1.5rem;
+      font-size: clamp(2.9rem, 6.8vw, 5.9rem);
+      font-weight: 800; line-height: 0.93; letter-spacing: -0.042em;
+      max-width: 12.2ch; margin-bottom: 1.5rem;
+      text-shadow: 0 12px 48px rgba(0,0,0,0.6);
     }
     .grad {
-      background: linear-gradient(120deg, var(--accent) 0%, var(--accent-2) 100%);
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
+      background: linear-gradient(120deg, var(--accent) 0%, var(--accent-2) 55%, #FFFFFF 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+      background-size: 200% auto;
+      animation: shimmer 6s linear infinite;
+    }
+    @keyframes shimmer {
+      0% { background-position: 0% center; }
+      100% { background-position: 200% center; }
     }
     .hero-sub {
-      color: var(--muted);
-      font-size: clamp(1.02rem, 1.45vw, 1.18rem);
-      max-width: 54ch;
-      margin-bottom: 2.3rem;
+      color: #B4BCC2; font-size: clamp(1.02rem, 1.4vw, 1.18rem);
+      max-width: 52ch; margin-bottom: 2.35rem;
     }
-    .cta-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.9rem;
-      align-items: center;
-      margin-bottom: 1.8rem;
-    }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 0.95rem; align-items: center; margin-bottom: 1.85rem; }
+
     .install-bar {
-      display: inline-flex;
-      align-items: center;
-      gap: 1rem;
-      background: rgba(14, 16, 18, 0.88);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 0.8rem 1.05rem;
-      font-family: var(--font-mono);
-      font-size: 0.84rem;
-      backdrop-filter: blur(14px);
-      max-width: fit-content;
+      display: inline-flex; align-items: center; gap: 1rem;
+      background: rgba(12,14,18,0.84); border: 1px solid var(--border);
+      border-radius: 14px; padding: 0.82rem 1.1rem;
+      font-family: var(--font-mono); font-size: 0.84rem;
+      backdrop-filter: blur(18px); max-width: fit-content;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.4);
     }
     .install-bar .prompt { color: var(--accent); user-select: none; }
     .copy-btn {
-      background: rgba(200, 255, 0, 0.12);
-      color: var(--accent);
-      border: 1px solid rgba(200, 255, 0, 0.32);
-      border-radius: 8px;
-      padding: 0.3rem 0.65rem;
-      font-family: var(--font-mono);
-      font-size: 0.7rem;
-      cursor: pointer;
-      transition: background 0.2s;
+      background: rgba(200,255,0,0.12); color: var(--accent);
+      border: 1px solid rgba(200,255,0,0.34); border-radius: 8px;
+      padding: 0.32rem 0.68rem; font-family: var(--font-mono); font-size: 0.7rem;
+      cursor: pointer; transition: background 0.2s, transform 0.15s;
     }
-    .copy-btn:hover { background: rgba(200, 255, 0, 0.24); }
+    .copy-btn:hover { background: rgba(200,255,0,0.24); transform: scale(1.04); }
 
-    /* Stats strip */
     .stats-strip {
-      margin-top: 3.5rem;
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 1rem;
-      max-width: 780px;
+      margin-top: 3.4rem;
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.95rem; max-width: 780px;
     }
     .stat {
-      padding: 1rem 1.1rem;
-      border-radius: 14px;
-      background: rgba(14, 16, 18, 0.64);
-      border: 1px solid var(--border);
-      backdrop-filter: blur(12px);
+      padding: 1.05rem 1.15rem; border-radius: 16px;
+      background: rgba(12,14,18,0.62); border: 1px solid var(--border);
+      backdrop-filter: blur(16px);
+      transition: border-color 0.25s, transform 0.25s;
     }
-    .stat-val {
-      font-family: var(--font-display);
-      font-size: 1.6rem;
-      font-weight: 700;
-      color: var(--text);
-      line-height: 1.1;
-    }
+    .stat:hover { border-color: var(--border-hi); transform: translateY(-3px); }
+    .stat-val { font-family: var(--font-display); font-size: 1.65rem; font-weight: 800; line-height: 1.08; }
     .stat-label {
-      font-family: var(--font-mono);
-      font-size: 0.68rem;
-      text-transform: uppercase;
-      letter-spacing: 0.09em;
-      color: var(--muted);
-      margin-top: 0.25rem;
+      font-family: var(--font-mono); font-size: 0.66rem;
+      text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-top: 0.28rem;
+    }
+
+    /* Kinetic keyword marquee */
+    .marquee-wrap {
+      border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+      background: rgba(8, 10, 13, 0.58); backdrop-filter: blur(14px);
+      overflow: hidden; white-space: nowrap; padding: 0.95rem 0;
+      position: relative; z-index: 2;
+    }
+    .marquee-track {
+      display: inline-flex; gap: 2.2rem;
+      font-family: var(--font-mono); font-size: 0.74rem;
+      text-transform: uppercase; letter-spacing: 0.16em; color: var(--muted);
+      animation: marquee 32s linear infinite;
+    }
+    .marquee-track span strong { color: var(--accent); font-weight: 500; margin-right: 0.5rem; }
+    @keyframes marquee {
+      from { transform: translateX(0); }
+      to { transform: translateX(-50%); }
     }
 
     /* Sections */
-    section.block { padding: 5.5rem 0; }
+    section.block { padding: 5.8rem 0; }
     .section-eyebrow {
-      font-family: var(--font-mono);
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.16em;
-      color: var(--accent);
-      margin-bottom: 0.7rem;
+      font-family: var(--font-mono); font-size: 0.72rem;
+      text-transform: uppercase; letter-spacing: 0.16em; color: var(--accent); margin-bottom: 0.75rem;
     }
     h2 {
       font-family: var(--font-display);
-      font-size: clamp(2rem, 4.2vw, 3.35rem);
-      font-weight: 700;
-      letter-spacing: -0.03em;
-      line-height: 1.04;
-      margin-bottom: 1rem;
-      max-width: 18ch;
+      font-size: clamp(2.05rem, 4.4vw, 3.5rem);
+      font-weight: 800; letter-spacing: -0.032em; line-height: 1.02;
+      margin-bottom: 1rem; max-width: 18ch;
     }
-    .section-lead {
-      color: var(--muted);
-      max-width: 58ch;
-      margin-bottom: 2.5rem;
-      font-size: 1.02rem;
-    }
+    .section-lead { color: #A6B0B7; max-width: 58ch; margin-bottom: 2.6rem; font-size: 1.03rem; }
 
-    /* Fixed 2x2 / 4-col grid (no 3+1 orphan!) */
+    /* Cards with 3D perspective tilt */
     .cards-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 1.15rem;
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem;
+      perspective: 1100px;
     }
-    @media (min-width: 1200px) {
-      .cards-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    }
+    @media (min-width: 1200px) { .cards-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
     .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 1.65rem;
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+      position: relative; overflow: hidden;
+      background: linear-gradient(160deg, rgba(20,24,30,0.78), rgba(10,12,15,0.82));
+      border: 1px solid var(--border); border-radius: 20px; padding: 1.75rem;
+      backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+      transform-style: preserve-3d;
+      transition: transform 0.2s ease, border-color 0.25s ease, box-shadow 0.25s ease;
     }
-    .card:hover {
-      transform: translateY(-4px);
-      border-color: var(--border-bright);
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    .card::before {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 0%), rgba(200,255,0,0.11), transparent 55%);
+      opacity: 0; transition: opacity 0.25s ease;
     }
+    .card:hover::before { opacity: 1; }
+    .card:hover { border-color: var(--border-hi); box-shadow: 0 26px 60px rgba(0,0,0,0.52); }
     .card-badge {
-      display: inline-block;
-      font-family: var(--font-mono);
-      font-size: 0.66rem;
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
-      color: var(--accent);
-      background: rgba(200, 255, 0, 0.08);
-      border: 1px solid rgba(200, 255, 0, 0.24);
-      padding: 0.2rem 0.55rem;
-      border-radius: 999px;
-      margin-bottom: 1rem;
+      display: inline-block; font-family: var(--font-mono); font-size: 0.65rem;
+      text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent);
+      background: rgba(200,255,0,0.09); border: 1px solid rgba(200,255,0,0.26);
+      padding: 0.22rem 0.6rem; border-radius: 999px; margin-bottom: 1.05rem;
     }
-    .card h3 {
-      font-family: var(--font-display);
-      font-size: 1.24rem;
-      font-weight: 700;
-      margin-bottom: 0.55rem;
-      letter-spacing: -0.02em;
-    }
+    .card h3 { font-family: var(--font-display); font-size: 1.26rem; font-weight: 700; margin-bottom: 0.55rem; letter-spacing: -0.02em; }
     .card p { color: var(--muted); font-size: 0.92rem; }
     .card code {
-      font-family: var(--font-mono);
-      font-size: 0.8em;
-      color: var(--text);
-      background: rgba(255,255,255,0.06);
-      padding: 0.1rem 0.35rem;
-      border-radius: 5px;
+      font-family: var(--font-mono); font-size: 0.8em; color: var(--text);
+      background: rgba(255,255,255,0.07); padding: 0.1rem 0.36rem; border-radius: 5px;
     }
 
-    /* Terminal / plugin switcher panel */
+    /* Interactive terminal / plugin panel */
     .panel {
-      background: rgba(10, 12, 14, 0.88);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      overflow: hidden;
-      backdrop-filter: blur(20px);
-      box-shadow: 0 32px 90px rgba(0, 0, 0, 0.6);
+      background: rgba(9, 11, 14, 0.88);
+      border: 1px solid var(--border); border-radius: 22px; overflow: hidden;
+      backdrop-filter: blur(22px);
+      box-shadow: 0 36px 96px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.05);
     }
     .panel-bar {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 0.8rem;
-      padding: 0.95rem 1.25rem;
-      background: rgba(255, 255, 255, 0.025);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.8rem;
+      padding: 1rem 1.3rem; background: rgba(255,255,255,0.025);
       border-bottom: 1px solid var(--border);
     }
-    .win-dots { display: inline-flex; gap: 0.45rem; }
-    .win-dots span { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.16); }
+    .win-dots { display: inline-flex; gap: 0.46rem; }
+    .win-dots span { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.18); }
     .tablist { display: flex; flex-wrap: wrap; gap: 0.45rem; }
     .tab-btn {
-      background: transparent;
-      color: var(--muted);
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 0.34rem 0.85rem;
-      font-family: var(--font-mono);
-      font-size: 0.72rem;
-      cursor: pointer;
+      background: transparent; color: var(--muted); border: 1px solid var(--border);
+      border-radius: 999px; padding: 0.35rem 0.88rem;
+      font-family: var(--font-mono); font-size: 0.72rem; cursor: pointer;
       transition: all 0.2s ease;
     }
     .tab-btn:hover { color: var(--text); border-color: rgba(255,255,255,0.28); }
     .tab-btn[aria-selected="true"] {
-      background: var(--accent);
-      color: #050607;
-      border-color: var(--accent);
-      font-weight: 700;
+      background: var(--accent); color: #050608; border-color: var(--accent); font-weight: 700;
+      box-shadow: 0 0 18px rgba(200,255,0,0.28);
     }
     pre.code-view {
-      padding: 1.5rem 1.65rem;
-      font-family: var(--font-mono);
-      font-size: 0.84rem;
-      line-height: 1.7;
-      overflow-x: auto;
-      white-space: pre-wrap;
-      color: #E7EBE4;
+      padding: 1.55rem 1.7rem; font-family: var(--font-mono);
+      font-size: 0.84rem; line-height: 1.72; overflow-x: auto; white-space: pre-wrap; color: #E8ECE6;
     }
     .t-crit { color: var(--danger); font-weight: 700; }
     .t-warn { color: var(--warn); font-weight: 700; }
@@ -430,33 +342,34 @@
 
     /* Final CTA */
     .cta-banner {
-      background: linear-gradient(135deg, rgba(200,255,0,0.11), rgba(0,245,160,0.06), rgba(14,16,18,0.9));
-      border: 1px solid rgba(200,255,0,0.28);
-      border-radius: 26px;
-      padding: 3.5rem 2rem;
-      text-align: center;
-      backdrop-filter: blur(18px);
+      background: linear-gradient(135deg, rgba(200,255,0,0.13), rgba(0,245,160,0.08), rgba(12,14,18,0.92));
+      border: 1px solid rgba(200,255,0,0.34); border-radius: 28px;
+      padding: 4rem 2rem; text-align: center; backdrop-filter: blur(22px);
+      box-shadow: 0 32px 90px rgba(0,0,0,0.55);
     }
     .cta-banner h2 { max-width: none; margin-bottom: 1rem; }
-    .cta-banner p { color: var(--muted); max-width: 52ch; margin: 0 auto 2rem; }
+    .cta-banner p { color: #B4BCC2; max-width: 52ch; margin: 0 auto 2rem; }
+
+    /* SEO topic pills footer */
+    .topic-cloud {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 0.45rem;
+      margin-top: 2rem;
+    }
+    .topic-pill {
+      font-family: var(--font-mono); font-size: 0.67rem; color: var(--muted);
+      border: 1px solid var(--border); padding: 0.22rem 0.6rem; border-radius: 999px;
+      background: rgba(255,255,255,0.02);
+    }
 
     footer {
-      border-top: 1px solid var(--border);
-      padding: 2.2rem 1.5rem 3.5rem;
-      max-width: 1220px;
-      margin: 0 auto;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 1rem;
-      font-family: var(--font-mono);
-      font-size: 0.74rem;
-      color: var(--muted);
+      border-top: 1px solid var(--border); padding: 2.2rem 1.5rem 3.6rem;
+      max-width: 1240px; margin: 0 auto;
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem;
+      font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted);
     }
     footer a { color: var(--muted); text-decoration: none; }
     footer a:hover { color: var(--accent); }
 
-    /* Reveal animation initial state */
     .reveal { opacity: 0; transform: translateY(28px); }
 
     @media (max-width: 720px) {
@@ -488,12 +401,12 @@
     <section class="hero">
       <div class="eyebrow hero-stagger">
         <span class="eyebrow-pill">v0.1.0 &bull; MIT &bull; Zero Deps</span>
-        <span>Multi-Agent Ready</span>
+        <span>AI Agent Security Layer</span>
       </div>
       <h1 class="hero-stagger">Guard every <span class="grad">AI diff</span> before main.</h1>
       <p class="hero-sub hero-stagger">
         A sub-second CLI, GitHub Action, and native plugin for <strong>Claude Code</strong>, <strong>Gemini CLI</strong>, and <strong>Codex</strong>.
-        Catch leaked secrets, silenced tests, destructive commands, and scope drift before they ship.
+        Stop leaked secrets, silently skipped tests, destructive commands, and scope drift before they ship.
       </p>
       <div class="cta-row hero-stagger">
         <a class="btn btn-primary" href="https://github.com/KRISHNA-MANOHAR123/agent-guard" target="_blank" rel="noopener noreferrer">★ Star on GitHub</a>
@@ -505,30 +418,45 @@
         <button class="copy-btn" type="button" onclick="copyText('install-cmd', this)">Copy</button>
       </div>
       <div class="stats-strip hero-stagger">
-        <div class="stat">
-          <div class="stat-val" data-count="0">0</div>
-          <div class="stat-label">Runtime Deps</div>
-        </div>
-        <div class="stat">
-          <div class="stat-val" data-count="24">0</div>
-          <div class="stat-label">Built-in Rules</div>
-        </div>
-        <div class="stat">
-          <div class="stat-val" data-count="3">0</div>
-          <div class="stat-label">Agent Plugins</div>
-        </div>
-        <div class="stat">
-          <div class="stat-val">&lt;1s</div>
-          <div class="stat-label">Scan Latency</div>
-        </div>
+        <div class="stat"><div class="stat-val" data-count="0">0</div><div class="stat-label">Runtime Deps</div></div>
+        <div class="stat"><div class="stat-val" data-count="24">0</div><div class="stat-label">Security Rules</div></div>
+        <div class="stat"><div class="stat-val" data-count="3">0</div><div class="stat-label">Agent Plugins</div></div>
+        <div class="stat"><div class="stat-val">&lt;1s</div><div class="stat-label">Scan Latency</div></div>
       </div>
     </section>
+  </main>
 
+  <div class="marquee-wrap" aria-hidden="true">
+    <div class="marquee-track">
+      <span><strong>//</strong>Claude Code Plugin</span>
+      <span><strong>//</strong>Gemini CLI Extension</span>
+      <span><strong>//</strong>Codex Skill</span>
+      <span><strong>//</strong>Secret Detection</span>
+      <span><strong>//</strong>Test Integrity Guard</span>
+      <span><strong>//</strong>Scope Drift Blocker</span>
+      <span><strong>//</strong>GitHub Actions CI</span>
+      <span><strong>//</strong>Zero Dependencies</span>
+      <span><strong>//</strong>Pre-Commit Hook</span>
+      <span><strong>//</strong>DevSecOps Ready</span>
+      <span><strong>//</strong>Claude Code Plugin</span>
+      <span><strong>//</strong>Gemini CLI Extension</span>
+      <span><strong>//</strong>Codex Skill</span>
+      <span><strong>//</strong>Secret Detection</span>
+      <span><strong>//</strong>Test Integrity Guard</span>
+      <span><strong>//</strong>Scope Drift Blocker</span>
+      <span><strong>//</strong>GitHub Actions CI</span>
+      <span><strong>//</strong>Zero Dependencies</span>
+      <span><strong>//</strong>Pre-Commit Hook</span>
+      <span><strong>//</strong>DevSecOps Ready</span>
+    </div>
+  </div>
+
+  <main class="container">
     <section id="checks" class="block">
       <div class="section-eyebrow reveal">01 &bull; Threat Matrix</div>
       <h2 class="reveal">Built for autonomous speed.</h2>
       <p class="section-lead reveal">
-        Every diff is inspected across security, test integrity, destructive operations, and file scope—with raw secrets automatically masked before output.
+        Every diff is inspected across secret leaks, test integrity, destructive operations, and file scope—with raw credentials masked before output.
       </p>
       <div class="cards-grid">
         <article class="card reveal">
@@ -575,10 +503,10 @@
     </section>
 
     <section id="plugins" class="block">
-      <div class="section-eyebrow reveal">03 &bull; Structured Multi-Agent Repo</div>
+      <div class="section-eyebrow reveal">03 &bull; Multi-Agent Architecture</div>
       <h2 class="reveal">Native plugins for every harness.</h2>
       <p class="section-lead reveal">
-        Follows top 2026 repository conventions with ready-to-use manifests for Claude Code, Gemini CLI, Codex, and GitHub Actions.
+        Follows standard 2026 repository conventions with ready-to-use manifests for Claude Code, Gemini CLI, Codex, and GitHub Actions.
       </p>
       <div class="panel reveal">
         <div class="panel-bar">
@@ -602,6 +530,18 @@
           <a class="btn btn-primary" href="https://github.com/KRISHNA-MANOHAR123/agent-guard" target="_blank" rel="noopener noreferrer">★ Star on GitHub</a>
           <a class="btn btn-ghost" href="https://github.com/KRISHNA-MANOHAR123/agent-guard/blob/main/README.md" target="_blank" rel="noopener noreferrer">Explore Docs</a>
         </div>
+        <div class="topic-cloud" aria-label="Project keywords">
+          <span class="topic-pill">#ai-agents</span>
+          <span class="topic-pill">#claude-code</span>
+          <span class="topic-pill">#gemini-cli</span>
+          <span class="topic-pill">#codex</span>
+          <span class="topic-pill">#secret-detection</span>
+          <span class="topic-pill">#pre-commit</span>
+          <span class="topic-pill">#github-actions</span>
+          <span class="topic-pill">#devsecops</span>
+          <span class="topic-pill">#typescript</span>
+          <span class="topic-pill">#zero-dependencies</span>
+        </div>
       </div>
     </section>
   </main>
@@ -613,88 +553,17 @@
 
   <script>
     const DEMOS = {
-      secret: `<span class="t-dim">$ agent-guard scan --staged</span>
-
-<span class="t-crit">CRITICAL</span> secret/openai-key  src/client.ts:14
-         Possible OpenAI API key detected in added code.
-         <span class="t-dim">&gt; const apiKey = "sk-p***9z";</span>
-         <span class="t-dim">Fix: Remove the key, rotate it immediately, and load it from an environment variable.</span>
-
-<span class="t-crit">FAIL</span>  1 finding(s) across 1 file(s) (+2/-0) [1 critical, 0 high, 0 medium, 0 low] (fail-on: high)`,
-      skip: `<span class="t-dim">$ agent-guard scan --base origin/main</span>
-
-<span class="t-crit">HIGH    </span> test/js-skip  src/auth.test.ts:42
-         Test was skipped or marked todo in added code.
-         <span class="t-dim">&gt; test.skip("rejects expired tokens", () =&gt; {});</span>
-         <span class="t-dim">Fix: Fix the underlying issue instead of disabling the test.</span>
-
-<span class="t-crit">FAIL</span>  1 finding(s) across 1 file(s) (+1/-1) [0 critical, 1 high, 0 medium, 0 low] (fail-on: high)`,
-      scope: `<span class="t-dim">$ agent-guard scan --allow "src/**"</span>
-
-<span class="t-crit">HIGH    </span> scope/outside-allowlist  .github/workflows/ci.yml:1
-         File is outside the allowed scope (src/**).
-         <span class="t-dim">Fix: Revert unrelated edits or update --allow / .agent-guard.json if intentional.</span>
-
-<span class="t-warn">MEDIUM  </span> scope/protected-path  .github/workflows/ci.yml:1
-         Protected or sensitive path modified (modified).
-
-<span class="t-crit">FAIL</span>  2 finding(s) across 1 file(s) (+3/-0) [0 critical, 1 high, 1 medium, 0 low] (fail-on: high)`,
-      json: `<span class="t-dim">$ agent-guard scan --staged --json</span>
-{
-  "passed": false,
-  "failOn": "high",
-  "summary": {
-    "filesScanned": 1,
-    "totalFindings": 1,
-    "bySeverity": { "critical": 1, "high": 0, "medium": 0, "low": 0 }
-  },
-  "findings": [
-    {
-      "ruleId": "secret/openai-key",
-      "severity": "critical",
-      "file": "src/client.ts",
-      "line": 14,
-      "snippet": "const apiKey = \\"sk-p***9z\\";",
-      "suggestion": "Remove the key, rotate it immediately, and load it from an environment variable."
-    }
-  ]
-}`
+      secret: `<span class="t-dim">$ agent-guard scan --staged</span>\n\n<span class="t-crit">CRITICAL</span> secret/openai-key  src/client.ts:14\n         Possible OpenAI API key detected in added code.\n         <span class="t-dim">&gt; const apiKey = "sk-p***9z";</span>\n         <span class="t-dim">Fix: Remove the key, rotate it immediately, and load it from an environment variable.</span>\n\n<span class="t-crit">FAIL</span>  1 finding(s) across 1 file(s) (+2/-0) [1 critical, 0 high, 0 medium, 0 low] (fail-on: high)`,
+      skip: `<span class="t-dim">$ agent-guard scan --base origin/main</span>\n\n<span class="t-crit">HIGH    </span> test/js-skip  src/auth.test.ts:42\n         Test was skipped or marked todo in added code.\n         <span class="t-dim">&gt; test.skip("rejects expired tokens", () =&gt; {});</span>\n         <span class="t-dim">Fix: Fix the underlying issue instead of disabling the test.</span>\n\n<span class="t-crit">FAIL</span>  1 finding(s) across 1 file(s) (+1/-1) [0 critical, 1 high, 0 medium, 0 low] (fail-on: high)`,
+      scope: `<span class="t-dim">$ agent-guard scan --allow "src/**"</span>\n\n<span class="t-crit">HIGH    </span> scope/outside-allowlist  .github/workflows/ci.yml:1\n         File is outside the allowed scope (src/**).\n         <span class="t-dim">Fix: Revert unrelated edits or update --allow / .agent-guard.json if intentional.</span>\n\n<span class="t-warn">MEDIUM  </span> scope/protected-path  .github/workflows/ci.yml:1\n         Protected or sensitive path modified (modified).\n\n<span class="t-crit">FAIL</span>  2 finding(s) across 1 file(s) (+3/-0) [0 critical, 1 high, 1 medium, 0 low] (fail-on: high)`,
+      json: `<span class="t-dim">$ agent-guard scan --staged --json</span>\n{\n  "passed": false,\n  "failOn": "high",\n  "summary": {\n    "filesScanned": 1,\n    "totalFindings": 1,\n    "bySeverity": { "critical": 1, "high": 0, "medium": 0, "low": 0 }\n  },\n  "findings": [\n    {\n      "ruleId": "secret/openai-key",\n      "severity": "critical",\n      "file": "src/client.ts",\n      "line": 14,\n      "snippet": "const apiKey = \\"sk-p***9z\\";",\n      "suggestion": "Remove the key, rotate it immediately, and load it from an environment variable."\n    }\n  ]\n}`
     };
 
     const PLUGINS = {
-      claude: `<span class="t-ok"># Claude Code Plugin (.claude-plugin/plugin.json)</span>
-.claude-plugin/
-  ├── plugin.json
-  └── marketplace.json
-commands/
-  ├── guard.md        <span class="t-dim"># /guard slash command</span>
-  └── guard-init.md   <span class="t-dim"># /guard-init slash command</span>
-CLAUDE.md
-
-<span class="t-dim">$ claude plugin validate .</span>`,
-      gemini: `<span class="t-ok"># Gemini CLI Extension (gemini-extension.json)</span>
-gemini-extension.json
-.gemini/config.json
-GEMINI.md
-commands/
-  ├── guard.md
-  └── guard-init.md
-
-<span class="t-dim"># Run /guard before committing in any Gemini CLI session.</span>`,
-      codex: `<span class="t-ok"># Codex Skill &amp; Instructions (AGENTS.md)</span>
-AGENTS.md
-skills/agent-guard/SKILL.md
-.well-known/ai-plugin.json
-
-<span class="t-dim">$ npx agent-guard scan --base origin/main --allow "src/**" --json</span>`,
-      action: `<span class="t-ok"># .github/workflows/agent-guard.yml</span>
-- uses: actions/checkout@v4
-  with:
-    fetch-depth: 0
-- uses: KRISHNA-MANOHAR123/agent-guard@v0.1.0
-  with:
-    base: origin/\${{ github.base_ref }}
-    fail-on: high`
+      claude: `<span class="t-ok"># Claude Code Plugin (.claude-plugin/plugin.json)</span>\n.claude-plugin/\n  ├── plugin.json\n  └── marketplace.json\ncommands/\n  ├── guard.md        <span class="t-dim"># /guard slash command</span>\n  └── guard-init.md   <span class="t-dim"># /guard-init slash command</span>\nCLAUDE.md\n\n<span class="t-dim">$ claude plugin validate .</span>`,
+      gemini: `<span class="t-ok"># Gemini CLI Extension (gemini-extension.json)</span>\ngemini-extension.json\n.gemini/config.json\nGEMINI.md\ncommands/\n  ├── guard.md\n  └── guard-init.md\n\n<span class="t-dim"># Run /guard before committing in any Gemini CLI session.</span>`,
+      codex: `<span class="t-ok"># Codex Skill &amp; Instructions (AGENTS.md)</span>\nAGENTS.md\nskills/agent-guard/SKILL.md\n.well-known/ai-plugin.json\n\n<span class="t-dim">$ npx agent-guard scan --base origin/main --allow "src/**" --json</span>`,
+      action: `<span class="t-ok"># .github/workflows/agent-guard.yml</span>\n- uses: actions/checkout@v4\n  with:\n    fetch-depth: 0\n- uses: KRISHNA-MANOHAR123/agent-guard@v0.1.0\n  with:\n    base: origin/\${{ github.base_ref }}\n    fail-on: high`
     };
 
     function wireTabs(attr, map, targetId, initial) {
@@ -707,7 +576,6 @@ skills/agent-guard/SKILL.md
       btns.forEach((b) => b.addEventListener('click', () => select(b.getAttribute(attr))));
       select(initial);
     }
-
     wireTabs('data-demo', DEMOS, 'demo-output', 'secret');
     wireTabs('data-plugin', PLUGINS, 'plugin-output', 'claude');
 
@@ -718,53 +586,44 @@ skills/agent-guard/SKILL.md
       btn.textContent = 'Copied!';
       setTimeout(() => { btn.textContent = prev; }, 1400);
     }
+
+    // Interactive 3D tilt + cursor spotlight on cards
+    document.querySelectorAll('.card').forEach((card) => {
+      card.addEventListener('pointermove', (e) => {
+        const r = card.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width;
+        const y = (e.clientY - r.top) / r.height;
+        card.style.setProperty('--mx', `${x * 100}%`);
+        card.style.setProperty('--my', `${y * 100}%`);
+        card.style.transform = `translateY(-4px) rotateX(${(0.5 - y) * 6}deg) rotateY(${(x - 0.5) * 6}deg)`;
+      });
+      card.addEventListener('pointerleave', () => { card.style.transform = ''; });
+    });
   </script>
 
   <script type="module">
     import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+    import { RoomEnvironment } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/environments/RoomEnvironment.js';
     import gsap from 'https://cdn.jsdelivr.net/npm/gsap@3.12.7/index.js';
     import { ScrollTrigger } from 'https://cdn.jsdelivr.net/npm/gsap@3.12.7/ScrollTrigger.js';
 
     gsap.registerPlugin(ScrollTrigger);
 
-    // Hero entrance choreography
     gsap.from('.hero-stagger', {
-      y: 26,
-      opacity: 0,
-      duration: 0.9,
-      stagger: 0.09,
-      ease: 'power3.out',
-      clearProps: 'transform'
+      y: 28, opacity: 0, duration: 0.95, stagger: 0.085, ease: 'power3.out', clearProps: 'transform'
     });
-
-    // Scroll reveals
     document.querySelectorAll('.reveal').forEach((el) => {
       gsap.to(el, {
-        opacity: 1,
-        y: 0,
-        duration: 0.85,
-        ease: 'power3.out',
-        scrollTrigger: {
-          trigger: el,
-          start: 'top 86%',
-          once: true
-        }
+        opacity: 1, y: 0, duration: 0.85, ease: 'power3.out',
+        scrollTrigger: { trigger: el, start: 'top 86%', once: true }
       });
     });
-
-    // Animated counters
     document.querySelectorAll('.stat-val[data-count]').forEach((el) => {
       const end = Number(el.dataset.count);
       const obj = { val: 0 };
-      gsap.to(obj, {
-        val: end,
-        duration: 1.4,
-        ease: 'power2.out',
-        onUpdate: () => { el.textContent = Math.round(obj.val).toString(); }
-      });
+      gsap.to(obj, { val: end, duration: 1.45, ease: 'power2.out', onUpdate: () => { el.textContent = Math.round(obj.val).toString(); } });
     });
 
-    // Scroll progress bar
     const scrollBar = document.getElementById('scroll-bar');
     let scrollProg = 0;
     window.addEventListener('scroll', () => {
@@ -773,20 +632,38 @@ skills/agent-guard/SKILL.md
       scrollBar.style.width = `${(scrollProg * 100).toFixed(1)}%`;
     }, { passive: true });
 
-    // Three.js WebGL scene
+    // --- Three.js PBR Photorealistic Sphere + Volumetric Aurora Shader ---
     const canvas = document.getElementById('webgl-bg');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.2;
+    renderer.toneMappingExposure = 1.25;
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 100);
-    camera.position.set(0, 0, 8.6);
 
-    // Liquid-energy cyber backdrop shader
-    const bgGeo = new THREE.PlaneGeometry(28, 18);
+    // Real PMREM studio HDRI lighting (RoomEnvironment)
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 0, 8.8);
+
+    // Rich studio lighting rig
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.8);
+    keyLight.position.set(5, 6, 7);
+    scene.add(keyLight);
+
+    const rimLime = new THREE.PointLight(0xC8FF00, 18, 22);
+    rimLime.position.set(-4, 2.5, 4);
+    scene.add(rimLime);
+
+    const rimMint = new THREE.PointLight(0x00F5A0, 16, 22);
+    rimMint.position.set(5, -3.5, 3);
+    scene.add(rimMint);
+
+    // Volumetric Aurora / Nebula GLSL backdrop shader
+    const bgGeo = new THREE.PlaneGeometry(34, 20);
     const bgMat = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
@@ -806,119 +683,159 @@ skills/agent-guard/SKILL.md
         uniform float uScroll;
         varying vec2 vUv;
 
-        float hash(vec2 p) {
-          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-        }
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float noise(vec2 p) {
-          vec2 i = floor(p);
-          vec2 f = fract(p);
+          vec2 i = floor(p); vec2 f = fract(p);
           vec2 u = f * f * (3.0 - 2.0 * f);
           return mix(
-            mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
-            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+            mix(hash(i + vec2(0.0,0.0)), hash(i + vec2(1.0,0.0)), u.x),
+            mix(hash(i + vec2(0.0,1.0)), hash(i + vec2(1.0,1.0)), u.x),
             u.y
           );
         }
+        float fbm(vec2 p) {
+          float v = 0.0; float a = 0.5;
+          for (int i = 0; i < 4; i++) {
+            v += a * noise(p);
+            p *= 2.05;
+            a *= 0.5;
+          }
+          return v;
+        }
 
         void main() {
-          vec2 p = vUv - 0.5;
-          p -= uMouse * 0.045;
-          float aspect = 1.45;
-          vec2 q = vec2(p.x * aspect, p.y);
+          vec2 p = (vUv - 0.5) * vec2(1.6, 1.0);
+          p -= uMouse * 0.05;
 
-          float n = noise(q * 3.2 + vec2(uTime * 0.12, -uTime * 0.08));
-          float n2 = noise(q * 6.5 - vec2(uTime * 0.07, uTime * 0.11));
-          float field = smoothstep(0.32, 0.85, n * 0.65 + n2 * 0.35);
+          float t = uTime * 0.14;
+          vec2 q = vec2(fbm(p * 1.8 + vec2(t, -t * 0.6)), fbm(p * 1.8 + vec2(-t * 0.7, t)));
+          float aurora = fbm(p * 2.2 + q * 1.6 + vec2(0.0, -uScroll * 1.4));
+          aurora = smoothstep(0.28, 0.88, aurora);
 
-          float d = length(q - vec2(0.28 - uScroll * 0.55, 0.02));
-          float aura = exp(-d * 2.15) * 0.28;
-          float grid = smoothstep(0.96, 1.0, abs(sin(q.x * 26.0))) + smoothstep(0.96, 1.0, abs(sin(q.y * 26.0)));
+          float focus = length(p - vec2(0.32 - uScroll * 0.62, 0.0));
+          float halo = exp(-focus * 1.75) * 0.32;
 
+          // Subtle perspective depth grid
+          float gx = smoothstep(0.975, 1.0, abs(sin((p.x + uMouse.x * 0.02) * 24.0)));
+          float gy = smoothstep(0.975, 1.0, abs(sin((p.y + uScroll * 0.8) * 24.0)));
+          float grid = (gx + gy) * 0.022 * exp(-focus * 1.05);
+
+          vec3 base = vec3(0.015, 0.019, 0.026);
           vec3 lime = vec3(0.784, 1.0, 0.0);
           vec3 mint = vec3(0.0, 0.96, 0.63);
-          vec3 tint = mix(lime, mint, clamp(uScroll * 1.15, 0.0, 1.0));
+          vec3 deepBlue = vec3(0.05, 0.16, 0.22);
 
-          vec3 col = vec3(0.02, 0.024, 0.028);
-          col += tint * (aura + field * 0.055 * exp(-d * 1.4));
-          col += tint * grid * 0.018 * exp(-d * 1.2);
+          vec3 tint = mix(lime, mint, clamp(uScroll * 1.2, 0.0, 1.0));
+          vec3 col = base;
+          col += deepBlue * aurora * 0.45;
+          col += tint * (halo + aurora * 0.095 * exp(-focus * 0.85));
+          col += tint * grid;
+
           gl_FragColor = vec4(col, 1.0);
         }
       `,
       depthWrite: false,
     });
     const bgMesh = new THREE.Mesh(bgGeo, bgMat);
-    bgMesh.position.z = -5.5;
+    bgMesh.position.z = -6;
     scene.add(bgMesh);
 
-    // Responsive 3D Shield Core (never clips right edge!)
-    const shieldGroup = new THREE.Group();
-    scene.add(shieldGroup);
+    // --- Realistic Multi-Layer PBR Obsidian-Glass Sphere ("the ball") ---
+    const orbGroup = new THREE.Group();
+    scene.add(orbGroup);
 
-    const coreGeo = new THREE.IcosahedronGeometry(1.45, 3);
-    const coreMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uTime: { value: 0 },
-        uScroll: { value: 0 },
-      },
+    // 1. Inner molten energy core (custom animated plasma GLSL)
+    const innerGeo = new THREE.SphereGeometry(0.92, 64, 64);
+    const innerMat = new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uScroll: { value: 0 } },
       vertexShader: `
+        varying vec3 vPos;
         varying vec3 vNormal;
-        varying vec3 vViewPos;
-        uniform float uTime;
         void main() {
-          float wave = 0.03 * sin(position.x * 3.5 + uTime * 1.3) * cos(position.y * 3.5 - uTime * 1.1);
-          vec3 pos = position * (1.0 + wave);
-          vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+          vPos = position;
           vNormal = normalize(normalMatrix * normal);
-          vViewPos = -mvPosition.xyz;
-          gl_Position = projectionMatrix * mvPosition;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
       fragmentShader: `
+        varying vec3 vPos;
         varying vec3 vNormal;
-        varying vec3 vViewPos;
+        uniform float uTime;
         uniform float uScroll;
         void main() {
-          vec3 viewDir = normalize(vViewPos);
-          float fresnel = pow(1.0 - max(dot(vNormal, viewDir), 0.0), 2.6);
+          float p = sin(vPos.x * 5.0 + uTime * 1.6) * cos(vPos.y * 5.0 - uTime * 1.2) * sin(vPos.z * 5.0 + uTime * 0.9);
+          float band = smoothstep(-0.3, 0.85, p);
+          vec3 dark = vec3(0.02, 0.05, 0.04);
           vec3 lime = vec3(0.784, 1.0, 0.0);
           vec3 mint = vec3(0.0, 0.96, 0.63);
-          vec3 rim = mix(lime, mint, clamp(uScroll * 1.15, 0.0, 1.0));
-          vec3 base = vec3(0.03, 0.04, 0.038);
-          gl_FragColor = vec4(mix(base, rim, fresnel * 0.96), 0.52 + fresnel * 0.48);
+          vec3 glow = mix(lime, mint, clamp(uScroll * 1.15, 0.0, 1.0));
+          gl_FragColor = vec4(mix(dark, glow, band * 0.9), 1.0);
         }
       `,
-      transparent: true,
     });
-    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
-    shieldGroup.add(coreMesh);
+    const innerCore = new THREE.Mesh(innerGeo, innerMat);
+    orbGroup.add(innerCore);
 
-    const wireMat = new THREE.MeshBasicMaterial({
+    // 2. Sculpted brushed-titanium equatorial shell cage
+    const metalMat = new THREE.MeshPhysicalMaterial({
+      color: 0x1a1e24,
+      metalness: 0.96,
+      roughness: 0.22,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+    });
+    const cageGeo = new THREE.IcosahedronGeometry(1.26, 2);
+    const cageMesh = new THREE.Mesh(cageGeo, new THREE.MeshPhysicalMaterial({
       color: 0xC8FF00,
+      metalness: 0.9,
+      roughness: 0.18,
       wireframe: true,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.24,
+    }));
+    orbGroup.add(cageMesh);
+
+    // 3. Realistic refractive liquid-glass outer sphere (PBR physical!)
+    const glassGeo = new THREE.SphereGeometry(1.52, 96, 96);
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xeafff5,
+      metalness: 0.06,
+      roughness: 0.06,
+      transmission: 0.86,
+      ior: 1.52,
+      thickness: 1.4,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      iridescence: 0.72,
+      iridescenceIOR: 1.35,
+      envMapIntensity: 1.65,
+      transparent: true,
+      opacity: 0.92,
     });
-    const wireMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1.66, 1), wireMat);
-    shieldGroup.add(wireMesh);
+    const glassOrb = new THREE.Mesh(glassGeo, glassMat);
+    orbGroup.add(glassOrb);
 
-    const innerRing = new THREE.Mesh(
-      new THREE.TorusGeometry(2.1, 0.011, 12, 128),
-      new THREE.MeshBasicMaterial({ color: 0xC8FF00, transparent: true, opacity: 0.38 })
+    // 4. Machined metallic gyro rings around the sphere
+    const ringA = new THREE.Mesh(new THREE.TorusGeometry(1.98, 0.022, 24, 160), metalMat);
+    ringA.rotation.x = Math.PI * 0.41;
+    orbGroup.add(ringA);
+
+    const ringAAccent = new THREE.Mesh(
+      new THREE.TorusGeometry(2.01, 0.008, 16, 160),
+      new THREE.MeshBasicMaterial({ color: 0xC8FF00, transparent: true, opacity: 0.72 })
     );
-    innerRing.rotation.x = Math.PI * 0.4;
-    shieldGroup.add(innerRing);
+    ringAAccent.rotation.x = Math.PI * 0.41;
+    orbGroup.add(ringAAccent);
 
-    const outerRing = new THREE.Mesh(
-      new THREE.TorusGeometry(2.48, 0.008, 12, 128),
-      new THREE.MeshBasicMaterial({ color: 0x00F5A0, transparent: true, opacity: 0.22 })
-    );
-    outerRing.rotation.set(Math.PI * 0.56, 0.5, 0);
-    shieldGroup.add(outerRing);
+    const ringB = new THREE.Mesh(new THREE.TorusGeometry(2.34, 0.014, 20, 160), metalMat);
+    ringB.rotation.set(Math.PI * 0.56, 0.48, 0);
+    orbGroup.add(ringB);
 
-    const count = 480;
+    // 5. Crisp floating telemetry particles
+    const count = 520;
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      const r = 2.2 + Math.random() * 5.2;
+      const r = 2.1 + Math.random() * 5.6;
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(2 * Math.random() - 1);
       positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
@@ -929,9 +846,9 @@ skills/agent-guard/SKILL.md
     pGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     const particles = new THREE.Points(
       pGeo,
-      new THREE.PointsMaterial({ color: 0xC8FF00, size: 0.028, transparent: true, opacity: 0.55 })
+      new THREE.PointsMaterial({ color: 0xC8FF00, size: 0.03, transparent: true, opacity: 0.62 })
     );
-    shieldGroup.add(particles);
+    orbGroup.add(particles);
 
     const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
     window.addEventListener('pointermove', (e) => {
@@ -939,16 +856,16 @@ skills/agent-guard/SKILL.md
       mouse.ty = -(e.clientY / window.innerHeight) * 2 + 1;
     }, { passive: true });
 
-    const fitShield = () => {
+    const fitOrb = () => {
       const w = window.innerWidth;
       camera.aspect = w / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(w, window.innerHeight);
-      const scale = w < 720 ? 0.72 : w < 1180 ? 0.85 : 1.0;
-      shieldGroup.scale.setScalar(scale);
+      const scale = w < 720 ? 0.66 : w < 1180 ? 0.84 : 1.02;
+      orbGroup.scale.setScalar(scale);
     };
-    window.addEventListener('resize', fitShield);
-    fitShield();
+    window.addEventListener('resize', fitOrb);
+    fitOrb();
 
     const clock = new THREE.Clock();
     function animate() {
@@ -960,20 +877,26 @@ skills/agent-guard/SKILL.md
       bgMat.uniforms.uTime.value = t;
       bgMat.uniforms.uMouse.value.set(mouse.x, mouse.y);
       bgMat.uniforms.uScroll.value = scrollProg;
-      coreMat.uniforms.uTime.value = t;
-      coreMat.uniforms.uScroll.value = scrollProg;
+      innerMat.uniforms.uTime.value = t;
+      innerMat.uniforms.uScroll.value = scrollProg;
 
       const w = window.innerWidth;
-      const baseX = w < 720 ? 0 : w < 1180 ? 1.85 : 2.35;
-      shieldGroup.position.x = baseX - scrollProg * (w < 720 ? 0 : 2.6);
-      shieldGroup.position.y = Math.sin(t * 0.75) * 0.14 - scrollProg * 0.35;
-      shieldGroup.rotation.y = t * 0.18 + mouse.x * 0.32 + scrollProg * 1.3;
-      shieldGroup.rotation.x = mouse.y * 0.22 + scrollProg * 0.65;
+      const baseX = w < 720 ? 0 : w < 1180 ? 1.85 : 2.38;
+      orbGroup.position.x = baseX - scrollProg * (w < 720 ? 0 : 2.75);
+      orbGroup.position.y = Math.sin(t * 0.72) * 0.14 - scrollProg * 0.25;
+      orbGroup.rotation.y = t * 0.14 + mouse.x * 0.34 + scrollProg * 1.4;
+      orbGroup.rotation.x = mouse.y * 0.22 + scrollProg * 0.6;
 
-      wireMesh.rotation.y = -t * 0.12;
-      innerRing.rotation.z = t * 0.28;
-      outerRing.rotation.z = -t * 0.2;
-      particles.rotation.y = t * 0.035;
+      innerCore.rotation.y = -t * 0.35;
+      cageMesh.rotation.y = -t * 0.18;
+      cageMesh.rotation.x = t * 0.08;
+      ringA.rotation.z = t * 0.24;
+      ringAAccent.rotation.z = t * 0.24;
+      ringB.rotation.z = -t * 0.18;
+      particles.rotation.y = t * 0.032;
+
+      rimLime.position.x = Math.cos(t * 0.5) * 4.5;
+      rimMint.position.y = Math.sin(t * 0.4) * 3.8;
 
       renderer.render(scene, camera);
     }

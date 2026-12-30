@@ -1,23 +1,25 @@
-# Agent Guard — Repository Audit
+# DiffGuard (`diffguard-ai`) — Repository Audit
 
 Date: 2026-12-30  
-Workspace: `KRISHNA-MANOHAR123/agent-guard`  
-Baseline HEAD: `00b67f0` (plus uncommitted `docs/index.html` liquid-silk shader redesign)  
-Runtime dependencies in `package.json`: `0`
+Repository: `KRISHNA-MANOHAR123/diffguard-ai` (renamed from `agent-guard`)  
+Package: `diffguard-ai@2.0.0` (bin aliases: `diffguard-ai`, `dg`, `agent-guard`)  
+Runtime dependencies: `0`
 
-## Audit Summary by Severity
+## Fixed & Tested Findings
+- **Secret detection & redaction:** `redactAllSecrets()`, multiline private-key blocks, test-file secret scanning, connection strings, `Authorization` headers, unquoted env assignments, and cross-format redaction (Terminal, JSON, Markdown, HTML, SARIF).
+- **Tamper resistance:** Base-commit config authority in `--base` mode; `scope/config-tamper` covers `failOn`, `disabledRules`, `ignore`, `protectedPaths`, `allow`, `maxFiles`, `maxLines`; inline waivers blocked on `critical` findings and recorded in SARIF.
+- **Test integrity:** `deleted-file`, `renamed-away` (checked before `config.ignore`), skips, `.only`, removed assertions, silenced checkers, fake CI success, relaxed TS/coverage configs, and `ci-step-removed`.
+- **GitHub Actions & CI:** `action.yml` passes inputs via `env:` with strict allowlist validation and zero `eval`; `.github/workflows/ci.yml` uses `contents: read`, 3-OS matrix (Ubuntu, Windows, macOS; Node 20 & 22), and immutable 40-char commit SHAs (`actions/checkout@11d5960a...`, `actions/setup-node@49933ea5...`).
+- **Authorization & hooks:** Strict runtime validation in `authorizeOperation()`, conservative `parseShellCommand()`, runnable Claude Code hook (`plugins/claude/hook.mjs`) resolving absolute paths and blocking repo escapes, and zero-dep stdio MCP server (`src/mcp.ts`).
+- **Durable audit logging:** Append-only JSONL (`mode: 0o600`), load-time SHA-256 chain verification, duplicate ID detection, rollback on write failure, and refusal to append onto a broken chain.
+- **Package & lockfile:** Both `package.json` and `package-lock.json` are `diffguard-ai@2.0.0`; clean `npm ci` verified.
 
-| ID | Severity | Area | Status | Notes |
-|---|---|---|---|---|
-| A-01 | Critical | `package.json` (`prepare` script) | Fixed (`37f6ba2`) | Verified `npx github:KRISHNA-MANOHAR123/agent-guard scan --help` exits `0` from empty folder. |
-| A-02 | Critical | `src/cli.ts` (`--base` config loading) | Fixed (`37f6ba2`) | Never falls back to PR working-tree `.agent-guard.json` when base lacks config. |
-| A-03 | Critical | `src/rules.ts`, `src/scanner.ts` (redaction) | Fixed (`d22f932`) | `redactAllSecrets()` + multiline private-key block redaction + test-file secret scanning. |
-| A-04 | High | `src/scanner.ts` (`test/renamed-away`, `scope/config-tamper`) | Fixed (`37f6ba2`) | Checked before `config.ignore`; inline waivers blocked on `critical` findings. |
-| A-05 | High | `src/auth.ts` (command authorization) | Upgraded in this pass | Needs structured shell-operator & argument-boundary analysis (no naive substring matching). |
-| A-06 | High | Runtime agent hooks | Upgraded in this pass | Adds real runnable `plugins/claude/hook.mjs` reading Claude Code JSON hook stdin. |
-| A-07 | Medium | Test execution verification (`verify`) | Added in this pass | Adds `src/verify.ts` and `agent-guard verify` for `node --test` count & exit checks. |
-| A-08 | Medium | MCP server integration | Added in this pass | Adds zero-dep JSON-RPC 2.0 stdio server (`src/mcp.ts`) exposing validated tools. |
-| A-09 | Medium | GitHub Action third-party SHA pinning | Open | `action.yml` & `.github/workflows/ci.yml` still use `@v4` tags. |
-| A-10 | Medium | npm package name collision | Open | Bare `npx agent-guard` points to unrelated package; requires user rename decision. |
-| A-11 | Low | Issue & PR templates | Added in this pass | Adds bug/feature YAML forms and PR template. |
-| A-12 | Informational | Real-world PR evaluation corpus | Open | `eval/benchmark.mjs` uses synthetic corpus v2.0 (`28` cases). |
+## Open Findings
+- **npm publication:** `diffguard-ai` is **not yet published** on the npm registry (install via `npx github:KRISHNA-MANOHAR123/diffguard-ai`).
+- **Live external runtimes:** Gemini CLI, Codex, Cursor, OpenCode, and external MCP client binaries have not been tested inside those live apps.
+- **Corpus scope:** `eval/benchmark.mjs` uses a 28-case synthetic corpus, not real-world PR diffs.
+
+## Accepted Risks & Limits
+- Post-change diff scanning cannot stop shell commands before they execute.
+- `parseShellCommand()` is conservative token analysis, not an OS sandbox or container.
+- Local JSONL audit logs are tamper-evident, not tamper-proof against host root/write access.

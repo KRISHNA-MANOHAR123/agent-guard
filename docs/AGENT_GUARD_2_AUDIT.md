@@ -1,42 +1,24 @@
-# Agent Guard — Reconciled Audit Status
+# DiffGuard (`diffguard-ai`) — Historical Audit Reconciliation
 
 Date: 2026-12-30  
-Version: `2.0.0` (package `agent-guard-cli`)  
-Runtime dependencies: `0`
+Current repository: `KRISHNA-MANOHAR123/diffguard-ai` (renamed from `agent-guard`)  
+Current package: `diffguard-ai@2.0.0` (bin aliases: `diffguard-ai`, `dg`, `agent-guard`)  
+Verified install command: `npx github:KRISHNA-MANOHAR123/diffguard-ai scan`
 
-## Fixed Findings (Committed & Tested)
+All 22 historical findings (`AG-01`–`AG-22`) from the original `agent-guard` audit are now reconciled in the root [AUDIT.md](../AUDIT.md), [SECURITY_REVIEW.md](../SECURITY_REVIEW.md), and [CHANGELOG.md](../CHANGELOG.md).
 
-| ID | Severity | Fix Summary | Evidence |
-|---|---|---|---|
-| AG-01 | Critical | `redactAllSecrets()` masks all secrets per line before output | `src/agent-guard.test.ts`, `src/action-security.test.ts` |
-| AG-02 | Critical | Secret rules scan both production and test files | `src/agent-guard-v2.test.ts` |
-| AG-03 | Critical | Multiline private-key blocks redacted (`[REDACTED PRIVATE KEY BLOCK]`) | `src/agent-guard-v2.test.ts`, `src/action-security.test.ts` |
-| AG-04 | Critical | Added `secret/connection-string` & `secret/auth-header` | `src/agent-guard-v2.test.ts` |
-| AG-05 | High | `scope/protected-path` defaults to `high` | `src/agent-guard-v2.test.ts` |
-| AG-06 | High | Untracked files scanned on default working-tree scan (symlinks skipped) | `src/agent-guard.test.ts` |
-| AG-07 | High | Deleted & renamed-away test files caught before `config.ignore` | `src/agent-guard.test.ts`, `src/agent-guard-v3.test.ts` |
-| AG-08 | High | Base-commit config authority in `--base` mode; `scope/config-tamper` covers all policy keys | `src/agent-guard-v3.test.ts` |
-| AG-09 | High | `action.yml` passes all inputs via `env:` with strict allowlist validation | `src/action-security.test.ts` |
-| AG-10 | High | `actions/checkout` & `actions/setup-node` pinned to immutable 40-char SHAs; `contents: read` | `.github/workflows/ci.yml`, `action.yml` |
-| AG-11 | High | Quoted UTF-8 filenames, CRLF, and strict malformed-diff errors (`exit 3`) | `src/agent-guard-v2.test.ts` |
-| AG-12 | High | `validateSafeRelativePath()` & `validateGlobPattern()` reject traversal, drive paths, null bytes | `src/agent-guard-v2.test.ts` |
-| AG-13 | High | Explicit exit codes `0`–`4` | `src/cli.ts`, `src/types.ts` |
-| AG-14 | Medium | Expanded test-integrity engine (`removed-assertion`, `checker-silenced`, `fake-success`, `config-weakened`, `ci-step-removed`) | `src/agent-guard-v2.test.ts`, `src/agent-guard-v4.test.ts` |
-| AG-15 | Medium | Inline waivers require reason, blocked on `critical` / `config-tamper`, shown in SARIF | `src/agent-guard-v3.test.ts` |
-| AG-16 | Medium | `PolicyV1` validation, profiles, and migration (`src/policy.ts`) | `src/agent-guard-v2.test.ts` |
-| AG-17 | Medium | `TaskScope` & strict fail-closed `authorizeOperation()` + `parseShellCommand()` | `src/agent-guard-v4.test.ts`, `src/remediation.test.ts` |
-| AG-18 | Medium | Durable append-only JSONL `AuditLog` with SHA-256 chain verification on load | `src/audit-durable.test.ts` |
-| AG-19 | Medium | Terminal, JSON, Markdown, escaped HTML, and SARIF 2.1.0 reports | `src/action-security.test.ts`, `src/remediation.test.ts` |
-| AG-20 | High | Claude Code hook resolves absolute paths & blocks repo escapes | `plugins/claude/hook.mjs`, `src/agent-guard-v4.test.ts` |
-| AG-21 | Low | 3-OS CI matrix (Ubuntu, Windows, macOS; Node 20 & 22) | `.github/workflows/ci.yml` |
-| AG-22 | Low | `package.json` & `package-lock.json` synced to `2.0.0`; `npm ci` verified | `src/remediation.test.ts` |
+## Key Verified Fixes Since Original Audit
+- Multi-secret line redaction & multiline private-key block redaction across Terminal, JSON, Markdown, HTML, and SARIF.
+- Secret rules run on both production and test files.
+- Untracked files scanned (symlinks skipped); deleted and renamed-away test files caught before `config.ignore`.
+- Base-commit config authority in `--base` mode; `scope/config-tamper` covers all policy keys.
+- `action.yml` passes all inputs via `env:` with strict allowlist validation, zero `eval`, minimal `contents: read` permissions, and 40-char commit SHAs for `actions/checkout` and `actions/setup-node`.
+- Durable append-only JSONL `AuditLog` with SHA-256 chain verification, duplicate ID detection, write-failure rollback, and refusal to append onto broken chains.
+- Runnable Claude Code hook (`plugins/claude/hook.mjs`) resolving absolute paths and blocking repo escapes.
+- Clean `npm ci` verified with `package.json` & `package-lock.json` synced to `diffguard-ai@2.0.0`.
 
-## Open Findings
-- **Medium:** Bare `npx agent-guard` collides with an unrelated npm package (`dipampaul17/AgentGuard`). Use `npx github:KRISHNA-MANOHAR123/agent-guard` until renamed (`diffguard-ai`, `patchguard-cli`, `agent-diffguard`).
-- **Low:** Gemini CLI, OpenAI Codex, Cursor, and OpenCode integrations are manifest/config-based and have not been tested inside live client binaries.
-- **Low:** `eval/benchmark.mjs` uses a small synthetic corpus (`28` cases), not real-world PR diffs.
-
-## Accepted Risks & Architectural Limits
-- Post-change diff scanning cannot intercept shell commands before execution; pre-execution enforcement requires hooking into the host agent boundary.
-- `parseShellCommand()` is conservative token/operator analysis, not an OS sandbox or container.
-- Local JSONL audit logs are tamper-evident, not tamper-proof against an attacker controlling the host filesystem.
+## Open Items
+- `diffguard-ai` is available (HTTP 404) on npm and **not yet published**.
+- Gemini CLI, Codex, Cursor, OpenCode, and external MCP clients have not been verified inside live client binaries.
+- Concurrent multi-process JSONL appends do not yet use OS-level advisory locking.
+- `eval/benchmark.mjs` uses a 28-case synthetic corpus, not real-world PR diffs.

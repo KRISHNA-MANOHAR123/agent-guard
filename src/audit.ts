@@ -80,14 +80,22 @@ function escapeHtml(value: string): string {
 /**
  * Append-only, hash-chained audit event log with durable JSONL persistence.
  *
- * Security note: local audit logs cannot protect themselves against an attacker
- * who already has write access to the host filesystem. Export logs to immutable
- * external storage for tamper-evident compliance.
+ * Security invariants:
+ * - Redacts secrets before serialization.
+ * - Never mutates in-memory state if the disk append fails.
+ * - Refuses to append onto an already corrupted or broken hash chain.
+ * - Detects corrupted/truncated lines, tampered payloads, reordered records,
+ *   and duplicate event IDs.
+ *
+ * Threat-model note: local JSONL logs cannot protect themselves against an
+ * attacker who already controls the host filesystem. Export logs to immutable
+ * external storage for tamper-proof compliance.
  */
 export class AuditLog {
   private readonly events: AuditEvent[] = [];
+  private integrityBroken = false;
 
-  record(input: {
+  private buildEvent(input: {
     taskId: string;
     type: AuditEventType;
     decision: string;
@@ -102,18 +110,32 @@ export class AuditLog {
       taskId: input.taskId,
       type: input.type,
       decision: input.decision,
-      // Always redact secrets before persisting audit events
       reason: redactAllSecrets(input.reason),
       resources: (input.resources ?? []).map((r) => redactAllSecrets(r)),
       prevHash,
     };
-    const event: AuditEvent = { ...base, hash: computeEventHash(base) };
+    return { ...base, hash: computeEventHash(base) };
+  }
+
+  record(input: {
+    taskId: string;
+    type: AuditEventType;
+    decision: string;
+    reason: string;
+    resources?: string[];
+    timestamp?: string;
+  }): AuditEvent {
+    if (this.integrityBroken) {
+      throw new Error("Cannot append to an AuditLog with a broken or corrupted hash chain.");
+    }
+    const event = this.buildEvent(input);
     this.events.push(event);
     return event;
   }
 
   /**
    * Appends a single event as JSONL to `filePath` (append-only, never overwrites).
+   * In-memory state is updated ONLY after the disk write succeeds.
    */
   appendToFile(
     filePath: string,
@@ -126,7 +148,10 @@ export class AuditLog {
       timestamp?: string;
     }
   ): AuditEvent {
-    const event = this.record(input);
+    if (this.integrityBroken) {
+      throw new Error("Cannot append to an AuditLog with a broken or corrupted hash chain.");
+    }
+    const event = this.buildEvent(input);
     const dir = path.dirname(path.resolve(filePath));
     fs.mkdirSync(dir, { recursive: true });
     fs.appendFileSync(filePath, JSON.stringify(event) + "\n", {
@@ -134,12 +159,13 @@ export class AuditLog {
       flag: "a",
       mode: 0o600,
     });
+    this.events.push(event);
     return event;
   }
 
   /**
    * Loads events from an append-only JSONL file and verifies the SHA-256 hash
-   * chain, reporting corrupted/truncated JSON lines or reordered/tampered records.
+   * chain, reporting corrupted/truncated JSON lines, duplicates, or tampering.
    */
   static loadFromFile(filePath: string): AuditLoadResult {
     const log = new AuditLog();
@@ -168,6 +194,7 @@ export class AuditLog {
     }
 
     if (corruptedLines.length > 0) {
+      log.integrityBroken = true;
       return {
         log,
         corruptedLines,
@@ -179,7 +206,11 @@ export class AuditLog {
       };
     }
 
-    return { log, corruptedLines, integrity: log.verifyIntegrity() };
+    const integrity = log.verifyIntegrity();
+    if (!integrity.valid) {
+      log.integrityBroken = true;
+    }
+    return { log, corruptedLines, integrity };
   }
 
   getEvents(): readonly AuditEvent[] {
@@ -188,8 +219,19 @@ export class AuditLog {
 
   verifyIntegrity(): AuditIntegrityResult {
     let expectedPrev = "GENESIS";
+    const seenIds = new Set<string>();
+
     for (let i = 0; i < this.events.length; i += 1) {
       const ev = this.events[i];
+      if (seenIds.has(ev.id)) {
+        return {
+          valid: false,
+          brokenAtIndex: i,
+          reason: `Duplicate event ID "${ev.id}" detected at index ${i}.`,
+        };
+      }
+      seenIds.add(ev.id);
+
       if (ev.prevHash !== expectedPrev) {
         return {
           valid: false,
@@ -225,7 +267,7 @@ export class AuditLog {
 
   exportMarkdown(): string {
     const lines = [
-      "# Agent Guard Audit Log",
+      "# DiffGuard Audit Log",
       "",
       "| Timestamp | Task | Type | Decision | Reason |",
       "|---|---|---|---|---|",
@@ -247,9 +289,9 @@ export class AuditLog {
       .join("\n");
     return `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Agent Guard Audit Log</title></head>
+<head><meta charset="utf-8"><title>DiffGuard Audit Log</title></head>
 <body>
-<h1>Agent Guard Audit Log</h1>
+<h1>DiffGuard Audit Log</h1>
 <table border="1" cellpadding="6" cellspacing="0">
 <thead><tr><th>Timestamp</th><th>Task</th><th>Type</th><th>Decision</th><th>Reason</th></tr></thead>
 <tbody>

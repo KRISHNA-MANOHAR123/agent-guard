@@ -55,18 +55,35 @@ function recordAudit(taskId, decision, reason, resources) {
   }
 }
 
-function resolveCanonicalPath(targetPath) {
+function resolveCanonicalPath(targetPath, depth = 0) {
+  if (depth > 16) {
+    throw new Error(`Too many symlink levels resolving "${targetPath}"`);
+  }
   const abs = path.resolve(targetPath);
   const parts = [];
   let cursor = abs;
-  while (!fs.existsSync(cursor)) {
-    const parent = path.dirname(cursor);
-    if (parent === cursor) return abs;
-    parts.unshift(path.basename(cursor));
-    cursor = parent;
+  while (true) {
+    let stat = null;
+    try {
+      stat = fs.lstatSync(cursor);
+    } catch {
+      const parent = path.dirname(cursor);
+      if (parent === cursor) return abs;
+      parts.unshift(path.basename(cursor));
+      cursor = parent;
+      continue;
+    }
+    if (stat.isSymbolicLink()) {
+      const linkTarget = fs.readlinkSync(cursor);
+      const resolvedLink = path.isAbsolute(linkTarget)
+        ? linkTarget
+        : path.resolve(path.dirname(cursor), linkTarget);
+      const joined = parts.length > 0 ? path.join(resolvedLink, ...parts) : resolvedLink;
+      return resolveCanonicalPath(joined, depth + 1);
+    }
+    const realBase = fs.realpathSync(cursor);
+    return parts.length > 0 ? path.join(realBase, ...parts) : realBase;
   }
-  const realBase = fs.realpathSync(cursor);
-  return parts.length > 0 ? path.join(realBase, ...parts) : realBase;
 }
 
 function loadHookConfig(repoRoot) {
@@ -270,7 +287,23 @@ if (payload.hook_event_name === "Stop") {
   if (hasHead) {
     let diff = "";
     try {
-      diff = execFileSync("git", ["diff", "-a", "--no-textconv", "--no-color", "--no-ext-diff", "HEAD"], {
+      diff = execFileSync(
+        "git",
+        [
+          "-c",
+          "diff.mnemonicPrefix=false",
+          "-c",
+          "diff.noprefix=false",
+          "diff",
+          "-a",
+          "--no-textconv",
+          "--no-color",
+          "--no-ext-diff",
+          "--src-prefix=a/",
+          "--dst-prefix=b/",
+          "HEAD",
+        ],
+        {
         cwd: repoRoot,
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],

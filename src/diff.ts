@@ -75,7 +75,7 @@ export function unquoteGitPath(raw: string): string {
 function stripDiffPrefix(raw: string): string {
   const unquoted = unquoteGitPath(raw);
   if (unquoted === "/dev/null") return "";
-  if (unquoted.startsWith("a/") || unquoted.startsWith("b/")) {
+  if (/^[abicow]\//.test(unquoted)) {
     return normalizePath(unquoted.slice(2));
   }
   return normalizePath(unquoted);

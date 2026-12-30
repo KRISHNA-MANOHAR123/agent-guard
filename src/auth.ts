@@ -64,14 +64,44 @@ function commandBaseName(raw: string): string {
   return base.endsWith(".exe") ? base.slice(0, -4) : base;
 }
 
+const WRAPPER_COMMANDS = new Set(["sudo", "env", "command", "nohup"]);
+
+function normalizeRmTarget(raw: string): string {
+  const unquoted = raw.replace(/^["']|["']$/g, "");
+  const collapsed = unquoted.replace(/\/{2,}/g, "/");
+  if (collapsed === "/") return "/";
+  return collapsed.replace(/\/+$/, "");
+}
+
 function segmentDeletesRootOrHome(seg: string[]): boolean {
   if (seg.length === 0) return false;
-  if (commandBaseName(seg[0]) !== "rm") return false;
+  let idx = 0;
+  // Skip leading env assignments (FOO=bar) and wrapper commands (sudo, env, command, nohup)
+  while (idx < seg.length) {
+    const tok = seg[idx];
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tok)) {
+      idx += 1;
+      continue;
+    }
+    const base = commandBaseName(tok);
+    if (WRAPPER_COMMANDS.has(base)) {
+      idx += 1;
+      // Skip wrapper flags such as `sudo -u root` or `env -i`
+      while (idx < seg.length && seg[idx].startsWith("-")) {
+        const flag = seg[idx];
+        idx += flag === "-u" || flag === "-g" ? 2 : 1;
+      }
+      continue;
+    }
+    break;
+  }
+  if (idx >= seg.length || commandBaseName(seg[idx]) !== "rm") return false;
   let hasRecursive = false;
   let hasForce = false;
   let hasDangerousTarget = false;
-  for (let i = 1; i < seg.length; i += 1) {
+  for (let i = idx + 1; i < seg.length; i += 1) {
     const tok = seg[i];
+    if (tok === "--") continue;
     if (tok === "--recursive") {
       hasRecursive = true;
     } else if (tok === "--force") {
@@ -79,8 +109,21 @@ function segmentDeletesRootOrHome(seg: string[]): boolean {
     } else if (/^-[a-zA-Z]+$/.test(tok)) {
       if (tok.includes("r") || tok.includes("R")) hasRecursive = true;
       if (tok.includes("f")) hasForce = true;
-    } else if (tok === "/" || tok === "~" || tok === "$HOME" || tok === "*") {
-      hasDangerousTarget = true;
+    } else {
+      const target = normalizeRmTarget(tok);
+      if (
+        target === "/" ||
+        target === "~" ||
+        target === "$HOME" ||
+        target === "${HOME}" ||
+        target === "*" ||
+        target === "/*" ||
+        target === "~/*" ||
+        target === "$HOME/*" ||
+        target === "${HOME}/*"
+      ) {
+        hasDangerousTarget = true;
+      }
     }
   }
   return hasRecursive && hasForce && hasDangerousTarget;

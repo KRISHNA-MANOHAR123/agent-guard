@@ -389,7 +389,20 @@ function readGitDiff(opts: CliOptions): string {
     return input;
   }
 
-  const args = ["diff", "-a", "--no-textconv", "--no-color", "--no-ext-diff", "--unified=3"];
+  const args = [
+    "-c",
+    "diff.mnemonicPrefix=false",
+    "-c",
+    "diff.noprefix=false",
+    "diff",
+    "-a",
+    "--no-textconv",
+    "--no-color",
+    "--no-ext-diff",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+    "--unified=3",
+  ];
   let includeUntracked = false;
 
   if (opts.range) {
@@ -460,10 +473,8 @@ function runInit(opts: CliOptions): number {
         "  diffguard-ai scan --staged",
         "elif command -v dg >/dev/null 2>&1; then",
         "  dg scan --staged",
-        "elif [ -f ./dist/cli.js ]; then",
-        "  node ./dist/cli.js scan --staged",
         "else",
-        "  echo \"diffguard-ai not installed locally. Install it with: npm install -D diffguard-ai\" >&2",
+        "  echo \"diffguard-ai not installed on PATH. Install it outside the repo checkout (e.g. npm install -g diffguard-ai).\" >&2",
         "  exit 1",
         "fi",
         "",

@@ -15,6 +15,10 @@ function escapeMarkdownCell(text: string): string {
   return text
     .replace(CONTROL_CHARS_RE, "")
     .replace(/\r\n|\r|\n/g, " ")
+    .replace(/\\/g, "\\\\")
+    .replace(/`/g, "\\`")
+    .replace(/\[/g, "\\[")
+    .replace(/\]/g, "\\]")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")

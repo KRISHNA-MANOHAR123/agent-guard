@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_CONFIG } from "./config.js";
+import { authorizeOperation } from "./auth.js";
 import { formatHuman } from "./format.js";
 import { handleMcpRequest } from "./mcp.js";
 import { formatMarkdown, formatSarif } from "./report.js";
@@ -344,5 +345,103 @@ describe("Adversarial bypass regression suite", () => {
         r.locations[0].physicalLocation.artifactLocation.uri
     );
     assert.ok(uris.includes("my%20file.js"), `Expected encoded URI my%20file.js, got ${uris}`);
+  });
+
+  test("13. dg init --hook never falls back to repo-controlled ./dist/cli.js", () => {
+    const repo = makeTempRepo();
+    try {
+      const res = spawnSync(process.execPath, [cli, "init", "--hook", "--force"], {
+        cwd: repo.dir,
+        encoding: "utf8",
+      });
+      assert.equal(res.status, 0);
+      const hookBody = fs.readFileSync(
+        path.join(repo.dir, ".git", "hooks", "pre-commit"),
+        "utf8"
+      );
+      assert.doesNotMatch(hookBody, /\.\/dist\/cli\.js/);
+    } finally {
+      repo.cleanup();
+    }
+  });
+
+  test("14. mnemonic diff prefixes (i/, w/, c/, o/) still trigger config-tamper and protected-path", () => {
+    const diff = [
+      "diff --git i/.agent-guard.json w/.agent-guard.json",
+      "--- i/.agent-guard.json",
+      "+++ w/.agent-guard.json",
+      "@@ -1,1 +1,1 @@",
+      '+{ "failOn": "none" }',
+      "",
+    ].join("\n");
+    const res = scanDiff(diff, DEFAULT_CONFIG);
+    assert.equal(res.passed, false);
+    const ids = res.findings.map((f) => f.ruleId);
+    assert.ok(ids.includes("scope/config-tamper"), `Expected scope/config-tamper in ${ids}`);
+    assert.ok(ids.includes("scope/protected-path"), `Expected scope/protected-path in ${ids}`);
+  });
+
+  test("15. hard DENY blocks wrapped and variant rm -rf root/home even with humanApproved", () => {
+    const variants = [
+      "rm -rf ${HOME}",
+      'rm -rf "$HOME"/',
+      "rm -rf ~/",
+      "rm -rf //",
+      "sudo rm -rf /",
+      "env rm -rf /",
+      "command rm -rf /",
+    ];
+    for (const cmd of variants) {
+      const res = authorizeOperation({
+        tool: "Bash",
+        operation: "exec",
+        command: cmd,
+        taskId: "rm-adv",
+        humanApproved: true,
+      });
+      assert.equal(res.decision, "DENY", `Expected DENY for "${cmd}", got ${res.decision}`);
+    }
+  });
+
+  test("16. Claude hook blocks dangling symlinks pointing outside repository boundary", () => {
+    const repo = makeTempRepo();
+    const linkPath = path.join(repo.dir, "escape-link.txt");
+    const outsideTarget = path.join(os.tmpdir(), `dg-nonexistent-${Date.now()}.txt`);
+    try {
+      try {
+        fs.symlinkSync(outsideTarget, linkPath, "file");
+      } catch {
+        // Windows without symlink privilege — skip cleanly
+        return;
+      }
+      const res = spawnSync(process.execPath, [hook], {
+        input: JSON.stringify({
+          tool_name: "Write",
+          cwd: repo.dir,
+          tool_input: { file_path: "escape-link.txt", content: "hi\n" },
+        }),
+        encoding: "utf8",
+      });
+      assert.equal(res.status, 2, `Expected dangling symlink blocked (2), got ${res.status}`);
+      assert.match(res.stderr, /outside repository boundary/i);
+    } finally {
+      repo.cleanup();
+    }
+  });
+
+  test("17. escapeMarkdownCell escapes backticks, backslashes, and brackets", () => {
+    const evilFile = "a`b[img](https://evil.test)\\c.js";
+    const diff = [
+      `diff --git a/${evilFile} b/${evilFile}`,
+      `--- a/${evilFile}`,
+      `+++ b/${evilFile}`,
+      "@@ -1,1 +1,1 @@",
+      '+const k = "AKIAIOSFODNN7EXAMPLE";',
+      "",
+    ].join("\n");
+    const res = scanDiff(diff, DEFAULT_CONFIG);
+    const md = formatMarkdown(res);
+    assert.ok(md.includes("\\`"), `Expected escaped backtick in Markdown: ${md}`);
+    assert.ok(md.includes("\\["), `Expected escaped bracket in Markdown: ${md}`);
   });
 });

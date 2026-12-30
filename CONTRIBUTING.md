@@ -5,8 +5,8 @@ Thanks for helping make AI coding workflows safer!
 ## Local Setup
 
 ```bash
-git clone https://github.com/KRISHNA-MANOHAR123/agent-guard.git
-cd agent-guard
+git clone https://github.com/KRISHNA-MANOHAR123/diffguard-ai.git
+cd diffguard-ai
 npm install
 npm run typecheck
 npm test

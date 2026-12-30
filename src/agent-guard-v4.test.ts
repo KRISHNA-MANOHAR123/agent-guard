@@ -91,7 +91,7 @@ describe("Agent Guard — verify engine (node --test)", () => {
 describe("Agent Guard — zero-dependency MCP server", () => {
   it("handles initialize, tools/list, and redacted tools/call", () => {
     const init = handleMcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize" });
-    assert.equal((init.result as { serverInfo: { name: string } }).serverInfo.name, "agent-guard-mcp");
+    assert.equal((init.result as { serverInfo: { name: string } }).serverInfo.name, "diffguard-ai-mcp");
 
     const list = handleMcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     assert.equal((list.result as { tools: typeof MCP_TOOLS }).tools.length, MCP_TOOLS.length);
@@ -214,6 +214,6 @@ describe("Agent Guard — Claude Code hook adapter & status CLI", () => {
     assert.equal(res.status, 0);
     const parsed = JSON.parse(res.stdout);
     assert.equal(parsed.runtimeDependencies, 0);
-    assert.equal(parsed.name, "agent-guard");
+    assert.equal(parsed.name, "diffguard-ai");
   });
 });

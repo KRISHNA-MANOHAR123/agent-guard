@@ -10,7 +10,7 @@ import { validatePolicy } from "./policy.js";
 import { formatHtml, formatMarkdown, formatSarif } from "./report.js";
 import { scanDiff } from "./scanner.js";
 import { type AgentGuardConfig, EXIT_CODES, type FailThreshold } from "./types.js";
-import { runNodeTestVerify } from "./verify.js";
+import { runNodeTestVerify, runNodeTestVerifyAgainstBase } from "./verify.js";
 
 const VERSION = "2.0.0";
 const VALID_THRESHOLDS = new Set<FailThreshold>([
@@ -59,12 +59,12 @@ The Safety and Authorization Layer for AI Coding Agents.
 "Trust the changes. Not just the agent."
 
 Usage:
-  agent-guard [scan|check|report] [options]
-  agent-guard init [--hook] [--force]
-  agent-guard policy validate [--config <path>]
-  agent-guard verify [--min-tests <n>] [--max-skipped <n>] [-- <files>]
-  agent-guard mcp
-  agent-guard status
+  diffguard-ai [scan|check|report] [options]
+  diffguard-ai init [--hook] [--force]
+  diffguard-ai policy validate [--config <path>]
+  diffguard-ai verify [--base <ref>] [--min-tests <n>] [--max-skipped <n>] [-- <files>]
+  diffguard-ai mcp
+  diffguard-ai status
 
 Scan Options:
   --staged              Scan staged changes (git diff --cached)
@@ -231,7 +231,7 @@ function parseArgs(argv: string[]): CliOptions {
       }
       default:
         throw new CliError(
-          `Unknown option: ${arg}. Run "agent-guard --help" for usage.`,
+          `Unknown option: ${arg}. Run "diffguard-ai --help" for usage.`,
           EXIT_CODES.INVALID_CONFIG
         );
     }
@@ -242,7 +242,7 @@ function parseArgs(argv: string[]): CliOptions {
 
 function loadConfigFromBaseIfAvailable(baseRef: string): AgentGuardConfig | null {
   try {
-    const raw = execFileSync("git", ["show", `${baseRef}:.agent-guard.json`], {
+    const raw = execFileSync("git", ["show", `${baseRef}:./.agent-guard.json`], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       maxBuffer: 1024 * 1024,
@@ -386,8 +386,8 @@ function runInit(opts: CliOptions): number {
     if (!fs.existsSync(hookFile) || opts.force) {
       const script = [
         "#!/bin/sh",
-        "# Installed by agent-guard init --hook",
-        "npx --yes github:KRISHNA-MANOHAR123/agent-guard scan --staged",
+        "# Installed by diffguard-ai init --hook",
+        "npx --yes github:KRISHNA-MANOHAR123/diffguard-ai scan --staged",
         "",
       ].join("\n");
       fs.writeFileSync(hookFile, script, { encoding: "utf8", mode: 0o755 });
@@ -456,7 +456,7 @@ function main(): number {
     console.log(
       JSON.stringify(
         {
-          name: "agent-guard",
+          name: "diffguard-ai",
           version: VERSION,
           runtimeDependencies: 0,
           hasLocalConfig: fs.existsSync(path.resolve(process.cwd(), ".agent-guard.json")),
@@ -471,15 +471,25 @@ function main(): number {
   }
 
   if (opts.command === "verify") {
-    const res = runNodeTestVerify(opts.testFiles, {
-      minTests: opts.minTests,
-      maxSkipped: opts.maxSkipped,
-    });
+    const res = opts.base
+      ? runNodeTestVerifyAgainstBase(opts.testFiles, {
+          baseRef: opts.base,
+          minTests: opts.minTests,
+          maxSkipped: opts.maxSkipped,
+        })
+      : runNodeTestVerify(opts.testFiles, {
+          minTests: opts.minTests,
+          maxSkipped: opts.maxSkipped,
+        });
     if (opts.json) {
       console.log(JSON.stringify(res, null, 2));
     } else if (res.passed) {
+      const baseNote =
+        opts.base && "baseTests" in res && typeof res.baseTests === "number"
+          ? ` vs base ${opts.base}: ${res.baseTests}`
+          : "";
       console.log(
-        `VERIFY PASS  ${res.summary.pass}/${res.summary.tests} passed (${res.summary.skipped} skipped)`
+        `VERIFY PASS  ${res.summary.pass}/${res.summary.tests} passed (${res.summary.skipped} skipped${baseNote})`
       );
     } else {
       console.error(`VERIFY FAIL  ${res.reasons.join(" | ")}`);
@@ -489,10 +499,11 @@ function main(): number {
 
   let loaded: AgentGuardConfig;
   try {
-    if (opts.base && !opts.configPath) {
-      // Security invariant: in --base mode, NEVER fall back to the PR working
+    const usesGit = Boolean(opts.base) || opts.staged;
+    if (usesGit && !opts.configPath) {
+      // Security invariant: in --base and --staged mode, NEVER use the working
       // tree's .agent-guard.json. If the base commit has no config, use DEFAULT_CONFIG.
-      loaded = loadConfigFromBaseIfAvailable(opts.base) ?? {
+      loaded = loadConfigFromBaseIfAvailable(opts.base || "HEAD") ?? {
         ...DEFAULT_CONFIG,
         allow: [...DEFAULT_CONFIG.allow],
         ignore: [...DEFAULT_CONFIG.ignore],
@@ -545,6 +556,6 @@ try {
   process.exitCode = main();
 } catch (err) {
   const message = err instanceof Error ? err.message : String(err);
-  console.error(`agent-guard error: ${message}`);
+  console.error(`diffguard-ai error: ${message}`);
   process.exitCode = err instanceof CliError ? err.exitCode : EXIT_CODES.INTERNAL_ERROR;
 }

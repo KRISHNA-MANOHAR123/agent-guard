@@ -118,9 +118,9 @@ export function formatSarif(result: ScanResult, version = "2.0.0"): string {
       {
         tool: {
           driver: {
-            name: "agent-guard",
+            name: "diffguard-ai",
             version,
-            informationUri: "https://github.com/KRISHNA-MANOHAR123/agent-guard",
+            informationUri: "https://github.com/KRISHNA-MANOHAR123/diffguard-ai",
             rules: Array.from(uniqueRules.values()),
           },
         },

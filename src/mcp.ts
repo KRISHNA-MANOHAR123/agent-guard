@@ -108,7 +108,7 @@ export function handleMcpRequest(req: JsonRpcRequest): JsonRpcResponse {
         result: {
           protocolVersion: "2024-11-05",
           capabilities: { tools: {} },
-          serverInfo: { name: "agent-guard-mcp", version: "2.0.0" },
+          serverInfo: { name: "diffguard-ai-mcp", version: "2.0.0" },
         },
       };
     }
@@ -174,7 +174,7 @@ export function handleMcpRequest(req: JsonRpcRequest): JsonRpcResponse {
             jsonrpc: "2.0",
             id,
             result: wrapText({
-              name: "agent-guard-mcp",
+              name: "diffguard-ai-mcp",
               version: "2.0.0",
               runtimeDependencies: 0,
               capabilities: [

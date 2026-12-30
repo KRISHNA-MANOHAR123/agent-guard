@@ -5,7 +5,7 @@ Current repository: `KRISHNA-MANOHAR123/diffguard-ai` (renamed from `agent-guard
 Current package: `diffguard-ai@2.0.0` (bin aliases: `diffguard-ai`, `dg`, `agent-guard`)  
 Verified install command: `npx github:KRISHNA-MANOHAR123/diffguard-ai scan`
 
-All 22 historical findings (`AG-01`–`AG-22`) from the original `agent-guard` audit are now reconciled in the root [AUDIT.md](../AUDIT.md), [SECURITY_REVIEW.md](../SECURITY_REVIEW.md), and [CHANGELOG.md](../CHANGELOG.md).
+All 22 historical findings (`AG-01`–`AG-22`) from the original `agent-guard` audit are now reconciled in the root [AUDIT.md](internal/AUDIT.md), [SECURITY_REVIEW.md](internal/SECURITY_REVIEW.md), and [CHANGELOG.md](../CHANGELOG.md).
 
 ## Key Verified Fixes Since Original Audit
 - Multi-secret line redaction & multiline private-key block redaction across Terminal, JSON, Markdown, HTML, and SARIF.

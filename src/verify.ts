@@ -1,4 +1,7 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 export interface NodeTestSummary {
   tests: number;
@@ -101,15 +104,130 @@ export function evaluateVerifyResult(
   };
 }
 
+function cleanTestEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  return env;
+}
+
 export function runNodeTestVerify(
   testArgs: string[],
   opts: { cwd?: string; minTests?: number; maxSkipped?: number } = {}
 ): VerifyResult {
-  const res = spawnSync(process.execPath, ["--test", ...testArgs], {
-    cwd: opts.cwd ?? process.cwd(),
-    encoding: "utf8",
-    maxBuffer: 20 * 1024 * 1024,
-  });
+  const res = spawnSync(
+    process.execPath,
+    ["--test", "--test-reporter=tap", ...testArgs],
+    {
+      cwd: opts.cwd ?? process.cwd(),
+      env: cleanTestEnv(),
+      encoding: "utf8",
+      maxBuffer: 20 * 1024 * 1024,
+    }
+  );
   const combined = `${res.stdout ?? ""}\n${res.stderr ?? ""}`;
   return evaluateVerifyResult(res.status ?? 1, combined, opts);
+}
+
+export interface VerifyAgainstBaseResult extends VerifyResult {
+  baseRef: string;
+  baseTests?: number;
+}
+
+/**
+ * Runs `node --test` on both the current working tree and a clean detached
+ * worktree of `baseRef`. Fails if the current run fails, skips too many tests,
+ * or executes fewer tests than `baseRef` (or `minTests`, whichever is higher).
+ *
+ * Always ignores `.agent-guard.json` so PR/uncommitted config cannot weaken verify.
+ */
+export function runNodeTestVerifyAgainstBase(
+  testArgs: string[],
+  opts: { cwd?: string; baseRef: string; minTests?: number; maxSkipped?: number }
+): VerifyAgainstBaseResult {
+  const cwd = path.resolve(opts.cwd ?? process.cwd());
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "dg-verify-base-"));
+  const worktreeDir = path.join(tmpRoot, "base");
+
+  let baseTests: number | undefined;
+  let baseError: string | null = null;
+
+  try {
+    execFileSync("git", ["worktree", "add", "--detach", worktreeDir, opts.baseRef], {
+      cwd,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    const baseRes = spawnSync(
+      process.execPath,
+      ["--test", "--test-reporter=tap", ...testArgs],
+      {
+        cwd: worktreeDir,
+        env: cleanTestEnv(),
+        encoding: "utf8",
+        maxBuffer: 20 * 1024 * 1024,
+      }
+    );
+    const baseCombined = `${baseRes.stdout ?? ""}\n${baseRes.stderr ?? ""}`;
+    const baseSummary = parseNodeTestOutput(baseCombined);
+    if (!baseSummary.parsed) {
+      baseError = `Could not parse baseline Node test summary on "${opts.baseRef}".`;
+    } else {
+      baseTests = baseSummary.tests;
+    }
+  } catch (err) {
+    baseError = `Failed to inspect baseline "${opts.baseRef}": ${
+      err instanceof Error ? err.message : String(err)
+    }`;
+  } finally {
+    try {
+      execFileSync("git", ["worktree", "remove", "--force", worktreeDir], {
+        cwd,
+        stdio: "ignore",
+      });
+    } catch {
+      // Worktree may not have been created
+    }
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+
+  const effectiveMinTests =
+    baseTests !== undefined
+      ? Math.max(opts.minTests ?? 0, baseTests)
+      : opts.minTests;
+
+  const current = runNodeTestVerify(testArgs, {
+    cwd,
+    minTests: effectiveMinTests,
+    maxSkipped: opts.maxSkipped,
+  });
+
+  if (baseError) {
+    return {
+      ...current,
+      passed: false,
+      reasons: [baseError, ...current.reasons],
+      baseRef: opts.baseRef,
+      baseTests,
+    };
+  }
+
+  if (baseTests !== undefined && current.summary.parsed && current.summary.tests < baseTests) {
+    const baseMsg = `Test count dropped vs base "${opts.baseRef}": ran ${current.summary.tests}, base ran ${baseTests}.`;
+    const reasons = current.reasons.some((r) => r.startsWith("Test count dropped"))
+      ? current.reasons.map((r) => (r.startsWith("Test count dropped") ? baseMsg : r))
+      : [baseMsg, ...current.reasons];
+    return {
+      ...current,
+      passed: false,
+      reasons,
+      baseRef: opts.baseRef,
+      baseTests,
+    };
+  }
+
+  return {
+    ...current,
+    baseRef: opts.baseRef,
+    baseTests,
+  };
 }

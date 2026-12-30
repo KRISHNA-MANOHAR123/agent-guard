@@ -8,7 +8,7 @@ alwaysApply: true
 
 Before finishing any coding task or suggesting a commit:
 
-1. Run `npx --yes github:KRISHNA-MANOHAR123/agent-guard scan --staged` (or `scan --base origin/main`).
+1. Run `npx --yes github:KRISHNA-MANOHAR123/diffguard-ai scan --staged` (or `scan --base origin/main`).
 2. Never add `.skip`, `.only`, `@ts-ignore`, `eslint-disable`, `# type: ignore`, or `|| true` to make failing checks pass.
 3. Never commit API keys, private keys, JWTs, or database passwords in production or test files.
 4. Never modify `.agent-guard.json` or `.github/workflows/**` to weaken security checks.

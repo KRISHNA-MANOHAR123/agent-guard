@@ -6,7 +6,7 @@
     "name": "PAYYAVULA KRISHNA MANOHAR",
     "url": "https://github.com/KRISHNA-MANOHAR123"
   },
-  "repository": "https://github.com/KRISHNA-MANOHAR123/agent-guard",
+  "repository": "https://github.com/KRISHNA-MANOHAR123/diffguard-ai",
   "license": "MIT",
   "keywords": ["security", "secret-detection", "pre-commit", "guardrails", "code-review"],
   "commands": "./commands",

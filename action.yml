@@ -1,4 +1,4 @@
-name: "agent-guard"
+name: "diffguard-ai"
 description: "The Safety and Authorization Layer for AI Coding Agents. Catch secret leaks, skipped tests, weakened assertions, dangerous commands, and scope drift."
 author: "PAYYAVULA KRISHNA MANOHAR"
 branding:

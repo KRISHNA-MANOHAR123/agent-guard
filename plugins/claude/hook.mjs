@@ -13,12 +13,14 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import {
   AuditLog,
   authorizeOperation,
   DEFAULT_CONFIG,
   matchesAnyGlob,
   normalizePath,
+  scanDiff,
 } from "../../dist/index.js";
 
 function recordAudit(taskId, decision, reason, resources) {
@@ -105,10 +107,88 @@ if (
   }
 
   if (matchesAnyGlob(relNorm, DEFAULT_CONFIG.protectedPaths)) {
+    recordAudit(
+      String(payload.session_id || "claude-session"),
+      "DENY",
+      `Protected path edit blocked: ${relNorm}`,
+      [relNorm]
+    );
     console.error(
       `agent-guard blocked edit to protected path "${relNorm}". Confirm explicitly before modifying.`
     );
     process.exit(2);
+  }
+
+  // Scan proposed content for secrets, skipped/focused tests, and dangerous ops
+  let addedText = "";
+  if (toolName === "Write" && typeof toolInput.content === "string") {
+    addedText = toolInput.content;
+  } else if (toolName === "Edit" && typeof toolInput.new_string === "string") {
+    addedText = toolInput.new_string;
+  } else if (toolName === "MultiEdit" && Array.isArray(toolInput.edits)) {
+    addedText = toolInput.edits
+      .map((e) => (e && typeof e.new_string === "string" ? e.new_string : ""))
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  if (addedText) {
+    const lines = addedText.split(/\r\n|\r|\n/);
+    const syntheticDiff = [
+      `diff --git a/${relNorm} b/${relNorm}`,
+      toolName === "Write" ? "--- /dev/null" : `--- a/${relNorm}`,
+      `+++ b/${relNorm}`,
+      `@@ -0,0 +1,${lines.length} @@`,
+      ...lines.map((l) => `+${l}`),
+      "",
+    ].join("\n");
+    const result = scanDiff(syntheticDiff, DEFAULT_CONFIG);
+    if (!result.passed) {
+      const summary = result.findings
+        .map((f) => `${f.severity.toUpperCase()} ${f.ruleId}: ${f.message}`)
+        .join("; ");
+      recordAudit(
+        String(payload.session_id || "claude-session"),
+        "DENY",
+        `Content blocked: ${summary}`,
+        [relNorm]
+      );
+      console.error(`diffguard-ai blocked ${toolName} on "${relNorm}":\n${summary}`);
+      process.exit(2);
+    }
+  }
+}
+
+// Stop hook: scan current uncommitted diff against HEAD before letting Claude finish
+if (payload.hook_event_name === "Stop") {
+  const repoRoot = path.resolve(String(payload.cwd || process.cwd()));
+  try {
+    const diff = execFileSync("git", ["diff", "--no-color", "--no-ext-diff", "HEAD"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      maxBuffer: 25 * 1024 * 1024,
+    });
+    if (diff.trim()) {
+      const result = scanDiff(diff, DEFAULT_CONFIG);
+      if (!result.passed) {
+        const summary = result.findings
+          .map((f) => `${f.severity.toUpperCase()} ${f.ruleId} (${f.file}:${f.line}): ${f.message}`)
+          .join("\n");
+        recordAudit(
+          String(payload.session_id || "claude-session"),
+          "DENY",
+          `Stop hook blocked diff with ${result.findings.length} finding(s)`,
+          ["git-diff"]
+        );
+        console.error(
+          `diffguard-ai blocked finish — fix these findings before completing:\n${summary}`
+        );
+        process.exit(2);
+      }
+    }
+  } catch {
+    // Not a git repo or no HEAD commit yet; allow stop
   }
 }
 

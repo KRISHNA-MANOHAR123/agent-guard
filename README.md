@@ -2,15 +2,14 @@
 
 # DiffGuard (`diffguard-ai`)
 
-**The Safety and Authorization Layer for AI Coding Agents.**  
-*Trust the changes. Not just the agent.*
+**AI coding agents sometimes leak secrets or skip tests to make a build look green — DiffGuard catches them before you commit.**
 
 ![CI](https://github.com/KRISHNA-MANOHAR123/diffguard-ai/actions/workflows/ci.yml/badge.svg)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Runtime Deps: 0](https://img.shields.io/badge/runtime%20deps-0-brightgreen.svg)
-![Tests: 61/61](https://img.shields.io/badge/tests-61%2F61%20passing-success.svg)
+![Tests: 65/65](https://img.shields.io/badge/tests-65%2F65%20passing-success.svg)
 
-[Live Site](https://krishna-manohar123.github.io/diffguard-ai/) &middot; [Quick Start](#quick-start) &middot; [CLI Reference](#what-it-checks) &middot; [Security Model](docs/SECURITY_MODEL.md)
+[Live Site](https://krishna-manohar123.github.io/diffguard-ai/) &middot; [Quick Start](#quick-start) &middot; [What It Checks](#what-it-checks) &middot; [Known Limitations](#known-limitations)
 
 <br />
 
@@ -18,21 +17,18 @@
 
 </div>
 
-*(Formerly `agent-guard-cli` — keeps the `agent-guard` CLI alias and `.agent-guard.json` config for backward compatibility.)*
-
-> **Important package-name notice:** Do **not** run bare `npx agent-guard` — that npm name belongs to an unrelated project. `diffguard-ai` is not yet published on npm, so run it directly via GitHub: `npx github:KRISHNA-MANOHAR123/diffguard-ai scan`.
+*(Formerly `agent-guard-cli`. Do **not** run bare `npx agent-guard` — that npm name belongs to an unrelated project. `diffguard-ai` is not yet published on npm.)*
 
 ## Quick Start
 
 ```sh
-# Run directly via GitHub (no install required):
 npx github:KRISHNA-MANOHAR123/diffguard-ai scan
 
 # Or after local install / npm link, use the short `dg` alias:
 dg                  # scan working tree + untracked files
 dg --staged         # scan staged changes only
 dg init --hook      # create .agent-guard.json + git pre-commit hook
-dg verify           # run node --test and verify test count
+dg verify --base origin/main  # run node --test and fail if fewer tests ran than base
 dg mcp              # start zero-dependency stdio MCP server
 ```
 
@@ -71,15 +67,15 @@ FAIL  2 finding(s) | risk: 60/100 (critical)  (exit 1)
 
 ## Documentation
 
-- [Audit Report](AUDIT.md) &middot; [Historical Audit Reconciliation](docs/AGENT_GUARD_2_AUDIT.md)
+- [Audit Report](docs/internal/AUDIT.md) &middot; [Historical Audit Reconciliation](docs/AGENT_GUARD_2_AUDIT.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Security Model & Limitations](docs/SECURITY_MODEL.md)
-- [Security Review](SECURITY_REVIEW.md)
+- [Security Review](docs/internal/SECURITY_REVIEW.md)
 - [Policy Engine](docs/POLICY_ENGINE.md)
 - [Agent Integrations](docs/AGENT_INTEGRATIONS.md)
 - [Benchmarks](docs/BENCHMARKS.md)
 - [FAQ](docs/FAQ.md)
-- [Changelog](CHANGELOG.md) &middot; [Release Notes v2.0.0](RELEASE_NOTES_v2.0.0.md)
+- [Changelog](CHANGELOG.md) &middot; [Release Notes v2.0.0](docs/internal/RELEASE_NOTES_v2.0.0.md)
 - [Roadmap](ROADMAP.md)
 - [Code of Conduct](CODE_OF_CONDUCT.md) &middot; [Contributing](CONTRIBUTING.md) &middot; [Security Policy](SECURITY.md)
 

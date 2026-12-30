@@ -100,7 +100,10 @@ export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult
     }
   }
 
-  const files = allParsedFiles.filter((file) => !matchesAnyGlob(file.path, config.ignore));
+  // The guard's own config can never be hidden by ignore.
+  const files = allParsedFiles.filter(
+    (file) => file.path === ".agent-guard.json" || !matchesAnyGlob(file.path, config.ignore)
+  );
 
   for (const file of files) {
     totalAdded += file.addedLines;

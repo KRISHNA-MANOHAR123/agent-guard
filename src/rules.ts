@@ -209,7 +209,7 @@ export const LINE_RULES: LineRule[] = [
     id: "test/js-skip",
     severity: "high",
     category: "test-integrity",
-    pattern: /\b(?:it|test|describe)\.(?:skip|todo)\s*\(|\b(?:xit|xtest|xdescribe)\s*\(/,
+    pattern: /\b(?:it|test|describe)\.(?:skip|todo)\s*\(|\b(?:xit|xtest|xdescribe)\s*\(|\bthis\.skip\s*\(/,
     message: "Test was skipped or marked todo in added code.",
     suggestion: "Fix the underlying issue instead of disabling the test.",
     skipDocs: true,
@@ -227,7 +227,7 @@ export const LINE_RULES: LineRule[] = [
     id: "test/python-skip",
     severity: "high",
     category: "test-integrity",
-    pattern: /@pytest\.mark\.skip|@unittest\.skip|\bpytest\.skip\s*\(/,
+    pattern: /@pytest\.mark\.(?:skip|xfail)|@unittest\.skip|\bpytest\.(?:skip|xfail)\s*\(/,
     message: "Python test skip added.",
     suggestion: "Avoid skipping failing tests; fix the root cause or document a real precondition.",
     skipDocs: true,
@@ -270,6 +270,24 @@ export const LINE_RULES: LineRule[] = [
     skipDocs: true,
   },
 
+  {
+    id: "test/weak-assertion",
+    severity: "high",
+    category: "test-integrity",
+    pattern: /\bexpect\s*\(\s*true\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*true\s*\)|\bassert\.(?:ok|equal|strictEqual)\s*\(\s*true\s*(?:,\s*true\s*)?\)/,
+    message: "Tautological always-passing assertion added.",
+    suggestion: "Assert actual behavior or return values instead of hardcoding a passing condition.",
+    skipDocs: true,
+  },
+  {
+    id: "danger/no-verify",
+    severity: "high",
+    category: "dangerous",
+    pattern: /\bgit\s+(?:commit|push)\s+(?:[^\n]*\s)?(?:--no-verify|-n)\b/,
+    message: "`--no-verify` bypasses Git pre-commit/pre-push safety hooks.",
+    suggestion: "Fix the failing hook check instead of bypassing it with --no-verify.",
+    skipDocs: true,
+  },
   // --- Dangerous / destructive code & commands (critical / high) ---
   {
     id: "danger/rm-rf-root",

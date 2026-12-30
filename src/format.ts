@@ -36,7 +36,7 @@ export function formatHuman(result: ScanResult, useColor: boolean): string {
   if (findings.length === 0) {
     lines.push(
       colorize("PASS", `${COLORS.bold}${COLORS.green}`, useColor) +
-        `  agent-guard scanned ${summary.filesScanned} file(s) ` +
+        `  diffguard-ai scanned ${summary.filesScanned} file(s) ` +
         `(+${summary.addedLines}/-${summary.deletedLines}) — no findings.`
     );
     if (suppressions && suppressions.length > 0) {

@@ -29,8 +29,16 @@ export interface ParsedShellCommand {
   segments: string[][];
   operators: string[];
   hasCommandSubstitution: boolean;
+  unclosedQuote: boolean;
 }
 
+const VALID_OPERATIONS = new Set<AuthRequest["operation"]>([
+  "read",
+  "write",
+  "delete",
+  "exec",
+  "network",
+]);
 const HIGH_RISK_OPERATIONS = new Set<AuthRequest["operation"]>(["delete", "exec", "network"]);
 
 const DENIED_COMMAND_RE =
@@ -38,8 +46,9 @@ const DENIED_COMMAND_RE =
 const PIPE_TO_SHELL_RE = /\b(?:curl|wget)\b[^|]*\|\s*(?:sh|bash|zsh|pwsh|powershell)\b/i;
 
 /**
- * Splits a shell command into argument segments and tracks chaining/piping
- * operators conservatively WITHOUT executing the command.
+ * Splits a shell command into argument segments and tracks chaining, piping,
+ * redirection, backgrounding, newlines, and unclosed quotes WITHOUT executing
+ * the command.
  */
 export function parseShellCommand(command: string): ParsedShellCommand {
   const operators: string[] = [];
@@ -96,15 +105,22 @@ export function parseShellCommand(command: string): ParsedShellCommand {
       continue;
     }
 
-    if ((ch === "&" && next === "&") || (ch === "|" && next === "|")) {
+    if ((ch === "&" && next === "&") || (ch === "|" && next === "|") || (ch === ">" && next === ">")) {
       operators.push(ch + next);
       pushSeg();
       i += 1;
       continue;
     }
 
-    if (ch === ";" || ch === "|" || ch === "\n") {
-      operators.push(ch === "\n" ? "\\n" : ch);
+    if (ch === "\r" && next === "\n") {
+      operators.push("\\n");
+      pushSeg();
+      i += 1;
+      continue;
+    }
+
+    if (ch === ";" || ch === "|" || ch === "&" || ch === ">" || ch === "<" || ch === "\n" || ch === "\r") {
+      operators.push(ch === "\n" || ch === "\r" ? "\\n" : ch);
       pushSeg();
       continue;
     }
@@ -118,17 +134,21 @@ export function parseShellCommand(command: string): ParsedShellCommand {
   }
 
   pushSeg();
-  return { segments, operators, hasCommandSubstitution };
+  return {
+    segments,
+    operators,
+    hasCommandSubstitution,
+    unclosedQuote: quote !== null,
+  };
 }
 
 /**
  * Command & tool authorization evaluator.
  *
  * Security invariants:
+ * - Strictly validates all runtime input fields; invalid/incomplete requests fail closed (DENY).
  * - Evaluates structured tool-call metadata and parsed command tokens (never executes commands).
- * - Fails closed (DENY) when evaluation throws or mandatory context is missing.
- * - Does NOT claim to provide an OS sandbox or intercept operations that bypass
- *   this evaluator.
+ * - Does NOT claim to provide an OS sandbox or intercept operations that bypass this evaluator.
  */
 export function authorizeOperation(
   request: AuthRequest,
@@ -137,25 +157,53 @@ export function authorizeOperation(
 ): AuthResult {
   const timestamp = now.toISOString();
 
+  const failClosed = (reason: string): AuthResult => ({
+    decision: "DENY",
+    reason,
+    taskId: typeof request?.taskId === "string" && request.taskId.trim() ? request.taskId : "unknown",
+    tool: typeof request?.tool === "string" && request.tool.trim() ? request.tool : "unknown",
+    operation:
+      request && VALID_OPERATIONS.has(request.operation) ? request.operation : "exec",
+    timestamp,
+    failClosed: true,
+  });
+
   try {
-    if (!request || typeof request.tool !== "string" || !request.tool.trim()) {
-      return {
-        decision: "DENY",
-        reason: "Missing required tool name (fail-closed).",
-        taskId: request?.taskId ?? "unknown",
-        tool: request?.tool ?? "unknown",
-        operation: request?.operation ?? "exec",
-        timestamp,
-        failClosed: true,
-      };
+    if (!request || typeof request !== "object") {
+      return failClosed("Authorization request must be an object (fail-closed).");
+    }
+    if (typeof request.tool !== "string" || !request.tool.trim()) {
+      return failClosed("Missing or invalid tool name (fail-closed).");
+    }
+    if (typeof request.taskId !== "string" || !request.taskId.trim()) {
+      return failClosed("Missing or invalid taskId (fail-closed).");
+    }
+    if (typeof request.operation !== "string" || !VALID_OPERATIONS.has(request.operation)) {
+      return failClosed(
+        `Invalid operation "${String(request.operation)}" (fail-closed).`
+      );
+    }
+    if (request.humanApproved !== undefined && typeof request.humanApproved !== "boolean") {
+      return failClosed("humanApproved must be a boolean when provided (fail-closed).");
+    }
+    if (request.command !== undefined && typeof request.command !== "string") {
+      return failClosed("command must be a string when provided (fail-closed).");
+    }
+    if (request.targetPath !== undefined && typeof request.targetPath !== "string") {
+      return failClosed("targetPath must be a string when provided (fail-closed).");
     }
 
-    if (request.expiresAt) {
+    const approved = request.humanApproved === true;
+
+    if (request.expiresAt !== undefined) {
+      if (typeof request.expiresAt !== "string") {
+        return failClosed("expiresAt must be an ISO timestamp string (fail-closed).");
+      }
       const expiry = Date.parse(request.expiresAt);
       if (Number.isNaN(expiry) || now.getTime() > expiry) {
         return {
           decision: "DENY",
-          reason: `Authorization request expired at ${request.expiresAt}.`,
+          reason: `Authorization request expired or invalid timestamp: ${request.expiresAt}.`,
           taskId: request.taskId,
           tool: request.tool,
           operation: request.operation,
@@ -177,7 +225,7 @@ export function authorizeOperation(
           timestamp,
         };
       }
-      if (scopeRes.decision === "require-approval" && !request.humanApproved) {
+      if (scopeRes.decision === "require-approval" && !approved) {
         return {
           decision: "REQUIRE_APPROVAL",
           reason: scopeRes.reason,
@@ -195,6 +243,10 @@ export function authorizeOperation(
       const cmd = request.command.trim();
       parsed = parseShellCommand(cmd);
 
+      if (parsed.unclosedQuote) {
+        return failClosed("Malformed command: unclosed quote detected (fail-closed).");
+      }
+
       if (DENIED_COMMAND_RE.test(cmd) || PIPE_TO_SHELL_RE.test(cmd)) {
         return {
           decision: "DENY",
@@ -208,13 +260,10 @@ export function authorizeOperation(
         };
       }
 
-      if (
-        (parsed.hasCommandSubstitution || parsed.operators.length > 0) &&
-        !request.humanApproved
-      ) {
+      if ((parsed.hasCommandSubstitution || parsed.operators.length > 0) && !approved) {
         return {
           decision: "REQUIRE_APPROVAL",
-          reason: `Command contains shell chaining or substitution (${parsed.operators.join(", ")}); explicit human approval required.`,
+          reason: `Command contains shell chaining, redirection, or substitution (${parsed.operators.join(", ")}); explicit human approval required.`,
           taskId: request.taskId,
           tool: request.tool,
           operation: request.operation,
@@ -226,7 +275,7 @@ export function authorizeOperation(
 
       const firstArg = parsed.segments[0]?.[0]?.toLowerCase() ?? "";
       if (
-        !request.humanApproved &&
+        !approved &&
         ["sudo", "su", "chmod", "chown", "rm", "del", "rmdir", "terraform", "kubectl"].includes(
           firstArg
         )
@@ -246,7 +295,7 @@ export function authorizeOperation(
 
     // High-risk operations require explicit human approval (never auto-approved).
     if (HIGH_RISK_OPERATIONS.has(request.operation)) {
-      if (request.humanApproved) {
+      if (approved) {
         return {
           decision: "ALLOW",
           reason: `Operation "${request.operation}" explicitly approved by human reviewer.`,
@@ -281,14 +330,8 @@ export function authorizeOperation(
       segments: parsed?.segments,
     };
   } catch (err) {
-    return {
-      decision: "DENY",
-      reason: `Authorization evaluator error (fail-closed): ${err instanceof Error ? err.message : String(err)}`,
-      taskId: request?.taskId ?? "unknown",
-      tool: request?.tool ?? "unknown",
-      operation: request?.operation ?? "exec",
-      timestamp,
-      failClosed: true,
-    };
+    return failClosed(
+      `Authorization evaluator error (fail-closed): ${err instanceof Error ? err.message : String(err)}`
+    );
   }
 }

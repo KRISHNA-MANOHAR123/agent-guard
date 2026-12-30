@@ -250,10 +250,12 @@
     /* Live Hero Terminal Preview */
     .hero-card {
       background: var(--navy-elev);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
       border: 1px solid var(--navy-line);
       border-radius: 16px;
       overflow: hidden;
-      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.48);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.12);
       transform-style: preserve-3d;
       transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease;
     }
@@ -370,9 +372,12 @@
     /* Interactive Demo Panel */
     .demo-shell {
       background: var(--navy-elev);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
       border: 1px solid var(--navy-line);
       border-radius: 16px;
       overflow: hidden;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.1);
     }
     .demo-tabs {
       display: flex;
@@ -448,8 +453,14 @@
       border-bottom: 1px solid var(--navy-line);
       margin-bottom: 3.5rem;
     }
-    .stat-num { font-size: 2.2rem; font-weight: 800; letter-spacing: -0.03em; color: var(--white); }
+    .stat-num { font-size: 2.2rem; font-weight: 800; letter-spacing: -0.03em; color: var(--white); font-variant-numeric: tabular-nums; }
     .stat-cap { font-size: 0.88rem; color: var(--white-muted); margin-top: 0.2rem; }
+
+    h1, h2 { text-wrap: balance; }
+    a:focus-visible, button:focus-visible { outline: 2px solid var(--cobalt); outline-offset: 3px; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+    }
 
     .cta-box { text-align: center; padding: 2rem 0 1rem; }
     .cta-box h2 { max-width: none; margin: 0 auto 0.9rem; }
@@ -816,7 +827,7 @@
         color: 0x4F8BFF,
         wireframe: true,
         transparent: true,
-        opacity: 0.26,
+        opacity: 0.18,
       });
       const terrain = new THREE.Mesh(planeGeo, terrainMat);
       terrain.position.set(0, -2.6, -8);

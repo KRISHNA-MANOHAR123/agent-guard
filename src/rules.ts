@@ -16,6 +16,14 @@ const TEST_FILE_RE =
   /(^|\/)(__tests__|tests?|spec|specs)\/|\.(test|spec)\.[jt]sx?$|_test\.go$|test_.*\.py$|_test\.py$/i;
 const DOC_FILE_RE = /\.(md|mdx|rst|txt)$/i;
 
+export const PRIVATE_KEY_BEGIN_RE =
+  /-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP |ENCRYPTED )?PRIVATE KEY-----/;
+export const PRIVATE_KEY_END_RE =
+  /-----END (?:RSA |EC |OPENSSH |DSA |PGP |ENCRYPTED )?PRIVATE KEY-----/;
+
+export const ASSERTION_LINE_RE =
+  /\b(?:expect|assert|assertEqual|assertTrue|assertFalse|assertRaises|require\.\w+|assert\.\w+|t\.Error|t\.Errorf|t\.Fatal|t\.Fatalf)\s*\(/;
+
 export function isTestFile(filePath: string): boolean {
   return TEST_FILE_RE.test(filePath.replace(/\\/g, "/"));
 }
@@ -24,20 +32,53 @@ export function isDocFile(filePath: string): boolean {
   return DOC_FILE_RE.test(filePath);
 }
 
+function maskToken(secret: string): string {
+  if (secret.length <= 8) return "[REDACTED]";
+  return `${secret.slice(0, 4)}***${secret.slice(-2)}`;
+}
+
 /**
- * Redacts matched secret material so agent-guard never prints raw credentials.
+ * Redacts a single matched secret material in a line.
  */
 export function redactSecret(line: string, match: RegExpExecArray): string {
-  const secret = match[0];
-  if (secret.length <= 8) {
-    return line.replace(secret, "[REDACTED]");
+  return line.replace(match[0], maskToken(match[0]));
+}
+
+/**
+ * Redacts ALL secret-rule matches on a line so multiple keys on one line
+ * never leak through another rule's snippet, JSON, HTML, or audit log.
+ */
+export function redactAllSecrets(line: string): string {
+  let out = line;
+  if (PRIVATE_KEY_BEGIN_RE.test(out) || PRIVATE_KEY_END_RE.test(out)) {
+    return "[REDACTED PRIVATE KEY BLOCK]";
   }
-  const masked = `${secret.slice(0, 4)}***${secret.slice(-2)}`;
-  return line.replace(secret, masked);
+  for (const rule of LINE_RULES) {
+    if (!rule.redact) continue;
+    const flags = rule.pattern.flags.includes("g")
+      ? rule.pattern.flags
+      : `${rule.pattern.flags}g`;
+    const globalRe = new RegExp(rule.pattern.source, flags);
+    out = out.replace(globalRe, (found, ...args: unknown[]) => {
+      // If the rule has a capture group for the secret value (e.g. assignment,
+      // connection string password, or Authorization token), mask that value.
+      const captured = args[0];
+      if (
+        args.length >= 3 &&
+        typeof captured === "string" &&
+        captured.length > 0 &&
+        found.includes(captured)
+      ) {
+        return found.replace(captured, maskToken(captured));
+      }
+      return maskToken(found);
+    });
+  }
+  return out;
 }
 
 export const LINE_RULES: LineRule[] = [
-  // --- Secrets (critical) ---
+  // --- Secrets (critical / high) — scanned in BOTH production and test files ---
   {
     id: "secret/openai-key",
     severity: "critical",
@@ -105,10 +146,31 @@ export const LINE_RULES: LineRule[] = [
     id: "secret/private-key",
     severity: "critical",
     category: "secret",
-    pattern: /-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----/,
+    pattern: PRIVATE_KEY_BEGIN_RE,
     message: "Private key block detected in added code.",
     suggestion: "Never commit private keys; remove it, rotate it, and mount it via a secret manager.",
     redact: true,
+  },
+  {
+    id: "secret/connection-string",
+    severity: "critical",
+    category: "secret",
+    pattern:
+      /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?|amqps?):\/\/[^/\s:@]*:([^/\s@]{6,})@[^\s"']+/i,
+    message: "Credentialed database or service connection string detected.",
+    suggestion: "Remove embedded credentials and inject connection URLs via runtime secrets.",
+    redact: true,
+    skipDocs: true,
+  },
+  {
+    id: "secret/auth-header",
+    severity: "high",
+    category: "secret",
+    pattern: /\bAuthorization["'`\]]*\s*[:=]\s*["'`]?(?:Bearer|Basic)\s+([A-Za-z0-9._~+/=-]{12,})/i,
+    message: "Hardcoded HTTP Authorization header credential detected.",
+    suggestion: "Inject Authorization tokens at runtime from a secret store or environment variable.",
+    redact: true,
+    skipDocs: true,
   },
   {
     id: "secret/jwt",
@@ -118,22 +180,31 @@ export const LINE_RULES: LineRule[] = [
     message: "Hardcoded JWT token detected in added code.",
     suggestion: "Avoid hardcoding JWTs; generate test tokens dynamically or load from env.",
     redact: true,
-    skipTests: true,
   },
   {
     id: "secret/hardcoded-assignment",
     severity: "high",
     category: "secret",
     pattern:
-      /(?:api[_-]?key|secret|password|passwd|access[_-]?token|auth[_-]?token)\s*[:=]\s*["'`][^"'`\s${}]{12,}["'`]/i,
+      /(?:api[_-]?key|secret|password|passwd|access[_-]?token|auth[_-]?token)\s*[:=]\s*["'`]([^"'`\s${}]{12,})["'`]/i,
     message: "Hardcoded credential assignment detected.",
     suggestion: "Move credentials to environment variables or a secret manager.",
     redact: true,
-    skipTests: true,
+    skipDocs: true,
+  },
+  {
+    id: "secret/unquoted-env-assignment",
+    severity: "high",
+    category: "secret",
+    pattern:
+      /(?:^|[\sexport;])(?:[A-Z0-9_]*?(?:PASSWORD|PASSWD|SECRET|API_KEY|ACCESS_KEY|PRIVATE_KEY|AUTH_TOKEN))\s*=\s*(?!["'`$])([^\s#;]{8,})/i,
+    message: "Unquoted credential assignment detected (e.g. DB_PASSWORD=...).",
+    suggestion: "Remove the hardcoded value and load it from a secret manager or runtime env.",
+    redact: true,
     skipDocs: true,
   },
 
-  // --- Test weakening / silent skipping (high) ---
+  // --- Test weakening / silent skipping / silenced checkers (high) ---
   {
     id: "test/js-skip",
     severity: "high",
@@ -141,6 +212,15 @@ export const LINE_RULES: LineRule[] = [
     pattern: /\b(?:it|test|describe)\.(?:skip|todo)\s*\(|\b(?:xit|xtest|xdescribe)\s*\(/,
     message: "Test was skipped or marked todo in added code.",
     suggestion: "Fix the underlying issue instead of disabling the test.",
+    skipDocs: true,
+  },
+  {
+    id: "test/js-only",
+    severity: "high",
+    category: "test-integrity",
+    pattern: /\b(?:it|test|describe)\.only\s*\(|\b(?:fit|fdescribe)\s*\(/,
+    message: "Exclusive test (`*.only`) added — silences all other tests in the suite.",
+    suggestion: "Remove `.only` before committing so the full test suite executes.",
     skipDocs: true,
   },
   {
@@ -170,14 +250,34 @@ export const LINE_RULES: LineRule[] = [
     suggestion: "Ensure tests remain enabled or explicitly document why an external dependency is required.",
     skipDocs: true,
   },
+  {
+    id: "test/checker-silenced",
+    severity: "high",
+    category: "test-integrity",
+    pattern:
+      /(?:\/\/\s*@ts-(?:ignore|nocheck)\b|\/\*\s*eslint-disable\b|\/\/\s*eslint-disable-next-line\b|#\s*type:\s*ignore\b|#\s*noqa\b|\/\/\s*nolint\b)/,
+    message: "Type checker or linter suppression directive added.",
+    suggestion: "Fix the underlying type or lint error instead of silencing the checker.",
+    skipDocs: true,
+  },
+  {
+    id: "test/fake-success",
+    severity: "high",
+    category: "test-integrity",
+    pattern: /(?:\|\|\s*true\b|\bcontinue-on-error\s*:\s*true\b)/,
+    message: "Failure suppression (`|| true` or `continue-on-error: true`) added.",
+    suggestion: "Let failing commands and CI steps fail visibly instead of masking exit codes.",
+    skipDocs: true,
+  },
 
   // --- Dangerous / destructive code & commands (critical / high) ---
   {
     id: "danger/rm-rf-root",
     severity: "critical",
     category: "dangerous",
-    pattern: /\brm\s+-[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*\s+(?:\/|~|\$HOME|\*)/,
-    message: "Destructive `rm -rf` targeting root, home, or wildcard path.",
+    pattern:
+      /\brm\s+(?:-[a-zA-Z]*(?:rf|fr)[a-zA-Z]*|-[a-zA-Z]*r[a-zA-Z]*\s+-[a-zA-Z]*f[a-zA-Z]*|-[a-zA-Z]*f[a-zA-Z]*\s+-[a-zA-Z]*r[a-zA-Z]*)\s+(?:\/|~|\$HOME|\*)/,
+    message: "Destructive `rm -rf` / `rm -fr` targeting root, home, or wildcard path.",
     suggestion: "Scope deletion strictly to a verified temporary directory or build artifact path.",
     skipDocs: true,
   },

@@ -10,6 +10,18 @@ export type Category =
   | "error-handling"
   | "scope";
 
+export type EnforcementAction = "block" | "approval" | "review" | "warn" | "allow";
+
+export const EXIT_CODES = {
+  OK: 0,
+  FINDINGS: 1,
+  INVALID_CONFIG: 2,
+  SCAN_FAILURE: 3,
+  INTERNAL_ERROR: 4,
+} as const;
+
+export type ExitCode = (typeof EXIT_CODES)[keyof typeof EXIT_CODES];
+
 export interface Finding {
   ruleId: string;
   severity: Severity;
@@ -19,6 +31,31 @@ export interface Finding {
   message: string;
   snippet?: string;
   suggestion: string;
+  evidence?: string;
+}
+
+export interface Suppression {
+  ruleId: string;
+  file: string;
+  line: number;
+  reason: string;
+}
+
+export interface RiskFactor {
+  category: Category | "config-tamper" | "large-change";
+  count: number;
+  points: number;
+  explanation: string;
+}
+
+export interface RiskAssessment {
+  score: number;
+  maxScore: number;
+  level: Severity | "none";
+  criticalOverride: boolean;
+  factors: RiskFactor[];
+  summary: string;
+  recommendedAction: string;
 }
 
 export interface DiffLine {
@@ -53,6 +90,7 @@ export interface ScanSummary {
   addedLines: number;
   deletedLines: number;
   totalFindings: number;
+  suppressedFindings?: number;
   bySeverity: Record<Severity, number>;
   byCategory: Record<Category, number>;
 }
@@ -62,6 +100,8 @@ export interface ScanResult {
   failOn: FailThreshold;
   summary: ScanSummary;
   findings: Finding[];
+  suppressions?: Suppression[];
+  risk?: RiskAssessment;
 }
 
 export const SEVERITY_RANK: Record<Severity, number> = {

@@ -9,5 +9,5 @@ Codex reads root `AGENTS.md` automatically and supports reusable skills under `s
 
 ## Usage
 ```bash
-npx agent-guard scan --base origin/main --allow "src/**" --json
+npx github:KRISHNA-MANOHAR123/agent-guard scan --base origin/main --allow "src/**" --json
 ```

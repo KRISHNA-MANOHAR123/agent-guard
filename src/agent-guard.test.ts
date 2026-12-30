@@ -155,4 +155,86 @@ describe("CLI end-to-end", () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it("scans untracked new files on default scan and catches secrets", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "agent-guard-untracked-"));
+    try {
+      execFileSync("git", ["init", "-b", "main"], { cwd: tmp, stdio: "ignore" });
+      const fakeAws = "AK" + "IA" + "IOSFODNN7EXAMPLE";
+      fs.writeFileSync(path.join(tmp, "leak.ts"), `export const aws = "${fakeAws}";\n`, "utf8");
+
+      let exitCode = 0;
+      let stdout = "";
+      try {
+        stdout = execFileSync(process.execPath, [cliPath, "scan", "--json"], {
+          cwd: tmp,
+          encoding: "utf8",
+        });
+      } catch (err: unknown) {
+        const e = err as { status: number; stdout: string };
+        exitCode = e.status;
+        stdout = e.stdout;
+      }
+
+      assert.equal(exitCode, 1);
+      assert.equal(stdout.includes(fakeAws), false);
+      const parsed = JSON.parse(stdout);
+      assert.equal(parsed.passed, false);
+      assert.equal(parsed.findings[0].file, "leak.ts");
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("security regression tests", () => {
+  it("redacts ALL secrets when two keys appear on the same line", () => {
+    const fakeOpenAI = "sk-" + "proj-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4";
+    const fakeGitHub = "gh" + "p_" + "Z9y8X7w6V5u4T3s2R1q0P9o8";
+    const diff = makeDiff("src/both.ts", [`const x = "${fakeOpenAI}" + "${fakeGitHub}";`]);
+
+    const result = scanDiff(diff, DEFAULT_CONFIG);
+    assert.equal(result.summary.bySeverity.critical, 2);
+    const rendered = formatHuman(result, false) + formatJson(result);
+    assert.equal(rendered.includes(fakeOpenAI), false, "first key leaked");
+    assert.equal(rendered.includes(fakeGitHub), false, "second key leaked");
+  });
+
+  it("flags deleted test files", () => {
+    const diff =
+      "diff --git a/src/auth.test.ts b/src/auth.test.ts\n" +
+      "deleted file mode 100644\n" +
+      "--- a/src/auth.test.ts\n" +
+      "+++ /dev/null\n" +
+      "@@ -1,1 +0,0 @@\n" +
+      "-test('works', () => {});\n";
+
+    const result = scanDiff(diff, DEFAULT_CONFIG);
+    assert.equal(result.passed, false);
+    assert.ok(result.findings.some((f) => f.ruleId === "test/deleted-file"));
+  });
+
+  it("fails when .agent-guard.json is tampered with to disable checks", () => {
+    const diff = makeDiff(".agent-guard.json", [`  "failOn": "none",`]);
+    const result = scanDiff(diff, { ...DEFAULT_CONFIG, failOn: "none" });
+    assert.equal(result.passed, false);
+    assert.ok(result.findings.some((f) => f.ruleId === "scope/config-tamper"));
+  });
+
+  it("catches rm -fr /, test.only, multi-line empty catch, and unquoted DB_PASSWORD=", () => {
+    const fakePass = "Super" + "Secret" + "Pass99!";
+    const diff =
+      makeDiff("scripts/clean.sh", ["rm -fr /"]) +
+      makeDiff("src/suite.test.ts", [`test.only("only this", () => {});`]) +
+      makeDiff("src/handler.ts", ["try {", "  work();", "} catch (err) {", "  // ignore", "}"]) +
+      makeDiff(".env.local", [`DB_PASSWORD=${fakePass}`]);
+
+    const result = scanDiff(diff, DEFAULT_CONFIG);
+    const ids = result.findings.map((f) => f.ruleId);
+    assert.ok(ids.includes("danger/rm-rf-root"), "should catch rm -fr /");
+    assert.ok(ids.includes("test/js-only"), "should catch test.only");
+    assert.ok(ids.includes("error/empty-catch"), "should catch multi-line empty catch");
+    assert.ok(ids.includes("secret/unquoted-env-assignment"), "should catch unquoted DB_PASSWORD=");
+    assert.equal(formatJson(result).includes(fakePass), false, "unquoted password must be redacted");
+  });
 });

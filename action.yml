@@ -1,5 +1,5 @@
 name: "agent-guard"
-description: "Catch secret leaks, skipped tests, dangerous commands, and scope drift in AI-generated diffs."
+description: "The Safety and Authorization Layer for AI Coding Agents. Catch secret leaks, skipped tests, weakened assertions, dangerous commands, and scope drift."
 author: "PAYYAVULA KRISHNA MANOHAR"
 branding:
   icon: "shield"
@@ -22,8 +22,12 @@ inputs:
     description: "Comma-separated glob patterns for allowed file paths."
     required: false
     default: ""
+  format:
+    description: "Output format: human, json, markdown, html, or sarif."
+    required: false
+    default: "human"
   json:
-    description: "Output structured JSON report instead of human text."
+    description: "Deprecated shorthand for format: json."
     required: false
     default: "false"
 
@@ -35,27 +39,43 @@ runs:
       with:
         node-version: "22"
 
-    - name: Build agent-guard
+    - name: Ensure agent-guard dist is built
       shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
       run: |
-        cd "${{ github.action_path }}"
-        npm ci --no-audit --no-fund
-        npm run build
+        set -euo pipefail
+        if [ ! -f "$ACTION_PATH/dist/cli.js" ]; then
+          cd "$ACTION_PATH"
+          npm ci --no-audit --no-fund
+          npm run build
+        fi
 
     - name: Run agent-guard scan
       shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        INPUT_BASE: ${{ inputs.base }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_ALLOW: ${{ inputs.allow }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_JSON: ${{ inputs.json }}
       run: |
-        ARGS=(scan --fail-on "${{ inputs.fail-on }}")
-        if [ -n "${{ inputs.base }}" ]; then
-          ARGS+=(--base "${{ inputs.base }}")
+        set -euo pipefail
+        ARGS=(scan --fail-on "$INPUT_FAIL_ON")
+        if [ -n "$INPUT_BASE" ]; then
+          ARGS+=(--base "$INPUT_BASE")
         fi
-        if [ -n "${{ inputs.config }}" ]; then
-          ARGS+=(--config "${{ inputs.config }}")
+        if [ -n "$INPUT_CONFIG" ]; then
+          ARGS+=(--config "$INPUT_CONFIG")
         fi
-        if [ -n "${{ inputs.allow }}" ]; then
-          ARGS+=(--allow "${{ inputs.allow }}")
+        if [ -n "$INPUT_ALLOW" ]; then
+          ARGS+=(--allow "$INPUT_ALLOW")
         fi
-        if [ "${{ inputs.json }}" = "true" ]; then
-          ARGS+=(--json)
+        if [ "$INPUT_JSON" = "true" ]; then
+          ARGS+=(--format json)
+        elif [ -n "$INPUT_FORMAT" ]; then
+          ARGS+=(--format "$INPUT_FORMAT")
         fi
-        node "${{ github.action_path }}/dist/cli.js" "${ARGS[@]}"
+        node "$ACTION_PATH/dist/cli.js" "${ARGS[@]}"

@@ -1,202 +1,84 @@
-# agent-guard
+# Agent Guard
 
-[![CI](https://github.com/KRISHNA-MANOHAR123/agent-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/KRISHNA-MANOHAR123/agent-guard/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-C8FF00.svg)](./LICENSE)
-[![Node >= 18](https://img.shields.io/badge/node-%3E%3D18-121212.svg)](https://nodejs.org)
-[![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#)
+**The Safety and Authorization Layer for AI Coding Agents.**  
+*Trust the changes. Not just the agent.*
 
-**Zero-dependency safety, secret, test-integrity, and scope guard for AI coding agents.**
+Agent Guard is a zero-runtime-dependency TypeScript CLI, library, and GitHub Action that catches secret leaks, skipped or weakened tests, silenced checkers, destructive commands, config tampering, and scope drift in AI-generated code changes.
 
-Works with **Claude Code**, **Codex**, **Gemini CLI**, **Cursor**, **OpenCode**, and any Git workflow. Runs in `<1s` on `git diff` with clean redacted terminal output for humans and structured `--json` output so agents can self-correct before committing or opening a PR.
-
-- **Interactive 3D Site:** https://krishna-manohar123.github.io/agent-guard/
-- **Zero runtime dependencies** — pure Node.js built-ins.
-
----
-
-## Why `agent-guard`?
-
-Autonomous coding agents are fast—and occasionally reckless. In a single run they can:
-- Hardcode an API key or private token into a commit.
-- Quietly silence a failing test with `test.skip`, `t.Skip`, `@pytest.mark.skip`, or `#[ignore]`.
-- Slip in destructive commands (`rm -rf /`, `chmod 777`, `git push --force`, `DROP TABLE`).
-- Swallow errors with empty `catch {}` blocks or leave `debugger` / `console.log` behind.
-- Edit protected files (`.github/workflows/**`, `.env*`, migrations, lockfiles) outside their assigned scope.
-
-`agent-guard` catches all of these on every diff—before they ever reach `main`.
-
----
+> **Important package-name notice:** Do **not** run bare `npx agent-guard` — that npm name belongs to an unrelated project. Use `npx github:KRISHNA-MANOHAR123/agent-guard` until a unique npm package name is published.
 
 ## Quick Start
 
-```bash
-# Scan current working tree changes
-npx agent-guard
+```sh
+# Scan your current working tree (includes untracked files)
+npx github:KRISHNA-MANOHAR123/agent-guard scan
 
-# Scan staged changes before commit
-npx agent-guard scan --staged
+# Scan staged changes only
+npx github:KRISHNA-MANOHAR123/agent-guard scan --staged
 
-# Enforce strict scope (only allow edits under src/)
-npx agent-guard scan --base origin/main --allow "src/**"
+# Scan a PR branch against origin/main with scope restrictions
+npx github:KRISHNA-MANOHAR123/agent-guard scan --base origin/main --allow "src/**,tests/**"
 
-# Structured JSON output for AI coding agents
-npx agent-guard scan --staged --json
+# Output formats: human | json | markdown | html | sarif
+npx github:KRISHNA-MANOHAR123/agent-guard scan --format sarif
 
-# Generate .agent-guard.json and install a git pre-commit hook
-npx agent-guard init --hook
+# Validate a PolicyV1 file
+npx github:KRISHNA-MANOHAR123/agent-guard policy validate --config .agent-guard-policy.json
+
+# Initialize .agent-guard.json and optional git pre-commit hook
+npx github:KRISHNA-MANOHAR123/agent-guard init --hook
 ```
 
----
+## What It Checks
 
-## Example Output
+- **Secrets (production AND test files):** OpenAI, Anthropic, GitHub, AWS, Stripe, Slack, Google keys, JWTs, multiline private-key blocks, credentialed database/service connection strings, `Authorization: Bearer/Basic` headers, quoted assignments, and unquoted `DB_PASSWORD=...` assignments — all masked before output via `redactAllSecrets()`.
+- **Test Integrity:** Deleted test files, newly added skips (`.skip`, `.todo`, `@pytest.mark.skip`, `t.Skip`, `#[ignore]`), exclusive tests (`.only`, `fit`, `fdescribe`), removed assertions, silenced typecheckers/linters (`@ts-ignore`, `@ts-nocheck`, `eslint-disable`, `# type: ignore`, `# noqa`, `// nolint`), fake success (`|| true`, `continue-on-error: true`), and lowered strictness/coverage thresholds.
+- **Dangerous Operations:** `rm -rf /`, `rm -fr /`, `rm -r -f /`, `DROP TABLE`, `TRUNCATE TABLE`, `eval()`, `new Function()`, `dangerouslySetInnerHTML`, `chmod 777`, `git push --force`, interpolated shell `exec()`.
+- **Scope & Tamper Resistance:** `scope/protected-path` defaults to `high` severity (fails default `failOn: "high"`), explicit `--allow` globs, `.agent-guard.json` tampering (`"failOn": "none"` or disabled rules) can never silence itself, and `--base` loads `.agent-guard.json` from the base ref when available.
+- **Inline Suppressions:** Allow one finding with a mandatory reason: `// agent-guard-ignore: <ruleId> reason: <explanation>`. All active suppressions are always printed in the report.
 
-### Terminal (human)
+## Exit Codes
 
-```text
-CRITICAL secret/openai-key  src/client.ts:14
-         Possible OpenAI API key detected in added code.
-         > const apiKey = "sk-p***9z";
-         Fix: Remove the key, rotate it immediately, and load it from an environment variable.
+| Code | Meaning |
+|---|---|
+| `0` | Clean scan (no findings at or above threshold) |
+| `1` | Security or policy findings detected |
+| `2` | Invalid CLI arguments or configuration |
+| `3` | Scanner or git execution failure (including malformed diffs) |
+| `4` | Unexpected internal error |
 
-HIGH     test/js-skip  src/auth.test.ts:42
-         Test was skipped or marked todo in added code.
-         > test.skip("rejects expired tokens", () => {});
-         Fix: Fix the underlying issue instead of disabling the test.
+## Library APIs (Zero Runtime Dependencies)
 
-FAIL  2 finding(s) across 2 file(s) (+8/-2) [1 critical, 1 high, 0 medium, 0 low] (fail-on: high)
-```
+- `scanDiff(diffText, config)` — diff scanner with risk assessment & suppressions
+- `parseUnifiedDiffStrict(diffText)` / `unquoteGitPath(raw)` — hardened diff parsing
+- `validateSafeRelativePath(p)` / `validateGlobPattern(g)` — path security
+- `validatePolicy(obj)` / `migrateLegacyConfig(cfg)` — `PolicyV1` validation
+- `evaluateTaskScope(scope, file)` — task-specific scope lock with expiry & revocation
+- `authorizeOperation(req, scope)` — fail-closed `ALLOW` / `DENY` / `REQUIRE_APPROVAL` evaluator
+- `AuditLog` — append-only SHA-256 hash-chained audit event recorder (JSON/MD/HTML export)
+- `assessRisk(findings)` — deterministic risk score with critical override
+- `formatMarkdown()`, `formatHtml()`, `formatSarif()` — multi-format reports
 
-*(Secrets are automatically masked so `agent-guard` never leaks raw credentials into logs or agent context windows.)*
+## Documentation
 
-### JSON (for AI agents)
+- [Audit Report](docs/AGENT_GUARD_2_AUDIT.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Security Model & Limitations](docs/SECURITY_MODEL.md)
+- [Policy Engine](docs/POLICY_ENGINE.md)
+- [Agent Integrations](docs/AGENT_INTEGRATIONS.md)
+- [FAQ](docs/FAQ.md)
+- [Changelog](CHANGELOG.md)
+- [Roadmap](ROADMAP.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md)
 
-```json
-{
-  "passed": false,
-  "failOn": "high",
-  "summary": {
-    "filesScanned": 2,
-    "addedLines": 8,
-    "deletedLines": 2,
-    "totalFindings": 2,
-    "bySeverity": { "critical": 1, "high": 1, "medium": 0, "low": 0 },
-    "byCategory": {
-      "secret": 1,
-      "test-integrity": 1,
-      "dangerous": 0,
-      "debug": 0,
-      "error-handling": 0,
-      "scope": 0
-    }
-  },
-  "findings": [
-    {
-      "ruleId": "secret/openai-key",
-      "severity": "critical",
-      "category": "secret",
-      "file": "src/client.ts",
-      "line": 14,
-      "message": "Possible OpenAI API key detected in added code.",
-      "snippet": "const apiKey = \"sk-p***9z\";",
-      "suggestion": "Remove the key, rotate it immediately, and load it from an environment variable."
-    }
-  ]
-}
-```
+## Known Limitations
 
----
+- Post-change diff scanning **cannot** prevent an agent from executing a shell command or reading a secret before the diff is created. Execution-time blocking requires integrating `authorizeOperation()` at the agent's tool-dispatch boundary.
+- Regex-based detection trades some precision/recall compared to AST parsers to keep the core package zero-dependency.
+- Local audit logs cannot protect themselves against an attacker who already has write access to the host filesystem.
 
-## GitHub Action
+## License
 
-Drop `agent-guard` into any pull request workflow:
-
-```yaml
-name: agent-guard
-on: [pull_request]
-
-jobs:
-  guard:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: KRISHNA-MANOHAR123/agent-guard@v0.1.0
-        with:
-          base: origin/${{ github.base_ref }}
-          fail-on: high
-```
-
----
-
-## Configuration (`.agent-guard.json`)
-
-Run `agent-guard init` to generate:
-
-```json
-{
-  "failOn": "high",
-  "maxFiles": 25,
-  "maxLines": 800,
-  "allow": [],
-  "ignore": ["**/node_modules/**", "**/dist/**", "**/build/**", "**/*.min.js", "**/*.min.css"],
-  "protectedPaths": [
-    ".github/workflows/**",
-    ".env*",
-    "**/migrations/**",
-    "package-lock.json",
-    "pnpm-lock.yaml",
-    "yarn.lock",
-    "terraform/**"
-  ],
-  "disabledRules": []
-}
-```
-
----
-
-## Built-in Rules
-
-| Category | Severity | Examples |
-| :--- | :--- | :--- |
-| `secret` | `critical` / `high` | OpenAI, Anthropic, GitHub, AWS, Stripe, Slack, Google keys, private keys, JWTs, hardcoded credential assignments (auto-redacted) |
-| `test-integrity` | `high` | `test.skip`, `it.skip`, `xit`, `pytest.mark.skip`, `t.Skip`, `#[ignore]` |
-| `dangerous` | `critical` / `high` | `rm -rf /`, `git push --force`, `DROP TABLE`, `TRUNCATE`, `eval`, `new Function`, `dangerouslySetInnerHTML`, `chmod 777`, shell `exec` template interpolation |
-| `scope` | `high` / `medium` | Files outside `--allow`, protected paths (`.github/workflows/**`, `.env*`, migrations, lockfiles), `maxFiles` / `maxLines` limits |
-| `error-handling` | `medium` | Empty `catch {}` blocks |
-| `debug` | `medium` / `low` | `debugger`, `pdb.set_trace()`, `binding.pry`, `console.log()` in production code |
-
----
-
-## Development
-
-```bash
-npm install
-npm run typecheck
-npm test
-```
-
-## Multi-Agent Plugin Structure
-
-Follows standard 2026 repository conventions so `agent-guard` plugs directly into **Claude Code**, **Gemini CLI**, and **Codex**:
-
-```text
-agent-guard/
-├── .claude-plugin/             # Claude Code plugin & marketplace manifests
-├── .gemini/config.json         # Gemini CLI local extension config
-├── gemini-extension.json       # Gemini CLI root extension manifest
-├── .well-known/ai-plugin.json  # Plugin discovery manifest
-├── commands/                   # Slash commands (/guard, /guard-init)
-├── skills/agent-guard/         # Cross-agent SKILL.md
-├── plugins/{claude,gemini,codex}/ # Harness-specific guides
-├── CLAUDE.md · GEMINI.md · AGENTS.md
-├── src/                        # Zero-dependency TypeScript CLI
-├── docs/                       # 3D WebGL landing site (GitHub Pages)
-└── action.yml                  # Reusable GitHub Action
-```
-
-## Contributing & Security
-
-- Contributions are welcome! See [CONTRIBUTING.md](./CONTRIBUTING.md).
-- To report a security issue, see [SECURITY.md](./SECURITY.md).
-- Licensed under [MIT](./LICENSE).
+MIT © 2026 PAYYAVULA KRISHNA MANOHAR

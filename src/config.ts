@@ -23,6 +23,7 @@ export const DEFAULT_CONFIG: AgentGuardConfig = {
     "**/*.min.css",
   ],
   protectedPaths: [
+    ".agent-guard.json",
     ".github/workflows/**",
     ".env*",
     "**/migrations/**",

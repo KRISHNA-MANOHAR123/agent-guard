@@ -1,17 +1,60 @@
+export { AuditLog, type AuditEvent, type AuditEventType } from "./audit.js";
+export { authorizeOperation, type AuthDecision, type AuthRequest, type AuthResult } from "./auth.js";
 export { DEFAULT_CONFIG, loadConfig } from "./config.js";
-export { parseUnifiedDiff } from "./diff.js";
+export { parseUnifiedDiff, parseUnifiedDiffStrict, unquoteGitPath } from "./diff.js";
 export { formatHuman, formatJson } from "./format.js";
-export { globToRegExp, matchesAnyGlob, normalizePath } from "./glob.js";
-export { isDocFile, isTestFile, LINE_RULES, redactSecret } from "./rules.js";
+export {
+  globToRegExp,
+  matchesAnyGlob,
+  normalizePath,
+  validateGlobPattern,
+  validateSafeRelativePath,
+} from "./glob.js";
+export {
+  migrateLegacyConfig,
+  POLICY_PROFILES,
+  policyToConfig,
+  validatePolicy,
+  type PolicyRuleConfig,
+  type PolicyV1,
+  type PolicyValidationResult,
+} from "./policy.js";
+export { formatHtml, formatMarkdown, formatSarif } from "./report.js";
+export { assessRisk } from "./risk.js";
+export {
+  ASSERTION_LINE_RE,
+  isDocFile,
+  isTestFile,
+  LINE_RULES,
+  PRIVATE_KEY_BEGIN_RE,
+  PRIVATE_KEY_END_RE,
+  redactAllSecrets,
+  redactSecret,
+} from "./rules.js";
 export { scanDiff } from "./scanner.js";
-export type {
-  AgentGuardConfig,
-  Category,
-  DiffFile,
-  DiffLine,
-  FailThreshold,
-  Finding,
-  ScanResult,
-  ScanSummary,
-  Severity,
+export {
+  evaluateTaskScope,
+  revokeTaskScope,
+  validateFilesAgainstScope,
+  type ScopeDecision,
+  type ScopePermission,
+  type TaskScope,
+} from "./scope.js";
+export {
+  EXIT_CODES,
+  SEVERITY_RANK,
+  type AgentGuardConfig,
+  type Category,
+  type DiffFile,
+  type DiffLine,
+  type EnforcementAction,
+  type ExitCode,
+  type FailThreshold,
+  type Finding,
+  type RiskAssessment,
+  type RiskFactor,
+  type ScanResult,
+  type ScanSummary,
+  type Severity,
+  type Suppression,
 } from "./types.js";

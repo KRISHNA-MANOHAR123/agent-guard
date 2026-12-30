@@ -11,15 +11,15 @@ Run `agent-guard` before committing, pushing, or handing off any code changes.
 
 - Scan staged changes with structured JSON for agents:
   ```bash
-  npx agent-guard scan --staged --json
+  npx github:KRISHNA-MANOHAR123/agent-guard scan --staged --json
   ```
 - Scan against a base branch with strict file scope:
   ```bash
-  npx agent-guard scan --base origin/main --allow "src/**" --json
+  npx github:KRISHNA-MANOHAR123/agent-guard scan --base origin/main --allow "src/**" --json
   ```
 - Initialize `.agent-guard.json` and install a pre-commit hook:
   ```bash
-  npx agent-guard init --hook
+  npx github:KRISHNA-MANOHAR123/agent-guard init --hook
   ```
 
 ## Resolution Rule

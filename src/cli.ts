@@ -3,11 +3,14 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { DEFAULT_CONFIG, loadConfig } from "./config.js";
+import { parseUnifiedDiffStrict } from "./diff.js";
 import { formatHuman, formatJson } from "./format.js";
+import { validatePolicy } from "./policy.js";
+import { formatHtml, formatMarkdown, formatSarif } from "./report.js";
 import { scanDiff } from "./scanner.js";
-import type { AgentGuardConfig, FailThreshold } from "./types.js";
+import { type AgentGuardConfig, EXIT_CODES, type FailThreshold } from "./types.js";
 
-const VERSION = "0.1.0";
+const VERSION = "2.0.0";
 const VALID_THRESHOLDS = new Set<FailThreshold>([
   "critical",
   "high",
@@ -16,13 +19,26 @@ const VALID_THRESHOLDS = new Set<FailThreshold>([
   "none",
 ]);
 
+class CliError extends Error {
+  constructor(
+    message: string,
+    public readonly exitCode: number
+  ) {
+    super(message);
+    this.name = "CliError";
+  }
+}
+
+type OutputFormat = "human" | "json" | "markdown" | "html" | "sarif";
+
 interface CliOptions {
-  command: "scan" | "init" | "help" | "version";
+  command: "scan" | "init" | "policy-validate" | "help" | "version";
   staged: boolean;
   base: string;
   range: string;
   stdin: boolean;
   json: boolean;
+  format: OutputFormat;
   noColor: boolean;
   failOn?: FailThreshold;
   configPath?: string;
@@ -34,11 +50,13 @@ interface CliOptions {
 function printHelp(): void {
   const text = `
 agent-guard v${VERSION}
-Zero-dependency safety, secret, test-integrity, and scope guard for AI coding agents.
+The Safety and Authorization Layer for AI Coding Agents.
+"Trust the changes. Not just the agent."
 
 Usage:
-  agent-guard [scan] [options]
+  agent-guard [scan|check|report] [options]
   agent-guard init [--hook] [--force]
+  agent-guard policy validate [--config <path>]
 
 Scan Options:
   --staged              Scan staged changes (git diff --cached)
@@ -48,14 +66,18 @@ Scan Options:
   --allow <globs>       Comma-separated allowed file globs (scope guard)
   --fail-on <level>     critical | high | medium | low | none (default: high)
   --config <path>       Path to .agent-guard.json config file
-  --json                Emit structured JSON output for AI agents
+  --format <fmt>        human | json | markdown | html | sarif (default: human)
+  --json                Shorthand for --format json
   --no-color            Disable ANSI colors in terminal output
   -h, --help            Show this help message
   -v, --version         Show version
 
-Init Options:
-  --hook                Install a git pre-commit hook (.git/hooks/pre-commit)
-  --force               Overwrite existing .agent-guard.json or hook
+Exit Codes:
+  0  Clean scan (no findings at or above threshold)
+  1  Security or policy findings detected
+  2  Invalid CLI arguments or configuration
+  3  Scanner or git execution failure
+  4  Unexpected internal error
 `.trim();
   console.log(text);
 }
@@ -68,6 +90,7 @@ function parseArgs(argv: string[]): CliOptions {
     range: "",
     stdin: false,
     json: false,
+    format: "human",
     noColor: false,
     allow: [],
     hook: false,
@@ -75,9 +98,15 @@ function parseArgs(argv: string[]): CliOptions {
   };
 
   let i = 0;
-  if (argv[0] === "scan" || argv[0] === "init") {
-    opts.command = argv[0];
+  if (argv[0] === "scan" || argv[0] === "check" || argv[0] === "report") {
+    opts.command = "scan";
     i = 1;
+  } else if (argv[0] === "init") {
+    opts.command = "init";
+    i = 1;
+  } else if (argv[0] === "policy" && argv[1] === "validate") {
+    opts.command = "policy-validate";
+    i = 2;
   }
 
   for (; i < argv.length; i += 1) {
@@ -100,7 +129,21 @@ function parseArgs(argv: string[]): CliOptions {
         break;
       case "--json":
         opts.json = true;
+        opts.format = "json";
         break;
+      case "--format": {
+        i += 1;
+        const fmt = argv[i] as OutputFormat | undefined;
+        if (!fmt || !["human", "json", "markdown", "html", "sarif"].includes(fmt)) {
+          throw new CliError(
+            `Invalid --format value "${argv[i] ?? ""}". Expected: human, json, markdown, html, sarif.`,
+            EXIT_CODES.INVALID_CONFIG
+          );
+        }
+        opts.format = fmt;
+        opts.json = fmt === "json";
+        break;
+      }
       case "--no-color":
         opts.noColor = true;
         break;
@@ -112,22 +155,22 @@ function parseArgs(argv: string[]): CliOptions {
         break;
       case "--base":
         i += 1;
-        if (!argv[i]) throw new Error("Missing value for --base");
+        if (!argv[i]) throw new CliError("Missing value for --base", EXIT_CODES.INVALID_CONFIG);
         opts.base = argv[i];
         break;
       case "--range":
         i += 1;
-        if (!argv[i]) throw new Error("Missing value for --range");
+        if (!argv[i]) throw new CliError("Missing value for --range", EXIT_CODES.INVALID_CONFIG);
         opts.range = argv[i];
         break;
       case "--config":
         i += 1;
-        if (!argv[i]) throw new Error("Missing value for --config");
+        if (!argv[i]) throw new CliError("Missing value for --config", EXIT_CODES.INVALID_CONFIG);
         opts.configPath = argv[i];
         break;
       case "--allow":
         i += 1;
-        if (!argv[i]) throw new Error("Missing value for --allow");
+        if (!argv[i]) throw new CliError("Missing value for --allow", EXIT_CODES.INVALID_CONFIG);
         opts.allow.push(
           ...argv[i]
             .split(",")
@@ -139,27 +182,108 @@ function parseArgs(argv: string[]): CliOptions {
         i += 1;
         const level = argv[i] as FailThreshold | undefined;
         if (!level || !VALID_THRESHOLDS.has(level)) {
-          throw new Error(
-            `Invalid --fail-on value "${argv[i] ?? ""}". Expected: critical, high, medium, low, none.`
+          throw new CliError(
+            `Invalid --fail-on value "${argv[i] ?? ""}". Expected: critical, high, medium, low, none.`,
+            EXIT_CODES.INVALID_CONFIG
           );
         }
         opts.failOn = level;
         break;
       }
       default:
-        throw new Error(`Unknown option: ${arg}. Run "agent-guard --help" for usage.`);
+        throw new CliError(
+          `Unknown option: ${arg}. Run "agent-guard --help" for usage.`,
+          EXIT_CODES.INVALID_CONFIG
+        );
     }
   }
 
   return opts;
 }
 
+function loadConfigFromBaseIfAvailable(baseRef: string): AgentGuardConfig | null {
+  try {
+    const raw = execFileSync("git", ["show", `${baseRef}:.agent-guard.json`], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      maxBuffer: 1024 * 1024,
+    });
+    const parsed = JSON.parse(raw) as Partial<AgentGuardConfig>;
+    return {
+      failOn:
+        parsed.failOn && VALID_THRESHOLDS.has(parsed.failOn)
+          ? parsed.failOn
+          : DEFAULT_CONFIG.failOn,
+      maxFiles:
+        typeof parsed.maxFiles === "number" && parsed.maxFiles > 0
+          ? parsed.maxFiles
+          : DEFAULT_CONFIG.maxFiles,
+      maxLines:
+        typeof parsed.maxLines === "number" && parsed.maxLines > 0
+          ? parsed.maxLines
+          : DEFAULT_CONFIG.maxLines,
+      allow: Array.isArray(parsed.allow) ? parsed.allow.map(String) : [...DEFAULT_CONFIG.allow],
+      ignore: Array.isArray(parsed.ignore)
+        ? parsed.ignore.map(String)
+        : [...DEFAULT_CONFIG.ignore],
+      protectedPaths: Array.isArray(parsed.protectedPaths)
+        ? parsed.protectedPaths.map(String)
+        : [...DEFAULT_CONFIG.protectedPaths],
+      disabledRules: Array.isArray(parsed.disabledRules)
+        ? parsed.disabledRules.map(String)
+        : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function buildUntrackedDiffs(): string {
+  const listOut = execFileSync("git", ["ls-files", "--others", "--exclude-standard"], {
+    encoding: "utf8",
+    maxBuffer: 5 * 1024 * 1024,
+  });
+
+  const repoRoot = process.cwd();
+  const chunks: string[] = [];
+  for (const relPath of listOut.split(/\r?\n/)) {
+    const trimmed = relPath.trim();
+    if (!trimmed) continue;
+    try {
+      const fullPath = path.resolve(repoRoot, trimmed);
+      // Do not follow paths escaping the repository root
+      if (!fullPath.startsWith(repoRoot + path.sep) && fullPath !== repoRoot) continue;
+      const stat = fs.lstatSync(fullPath);
+      if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 2 * 1024 * 1024) continue;
+      const buf = fs.readFileSync(fullPath);
+      if (buf.includes(0)) continue;
+      const content = buf.toString("utf8");
+      const lines = content.split(/\r\n|\r|\n/);
+      const body = lines.map((l) => `+${l}`).join("\n");
+      const norm = trimmed.replace(/\\/g, "/");
+      chunks.push(
+        `diff --git a/${norm} b/${norm}\nnew file mode 100644\n--- /dev/null\n+++ b/${norm}\n@@ -0,0 +1,${lines.length} @@\n${body}\n`
+      );
+    } catch {
+      continue;
+    }
+  }
+  return chunks.join("");
+}
+
 function readGitDiff(opts: CliOptions): string {
   if (opts.stdin) {
-    return fs.readFileSync(0, "utf8");
+    const input = fs.readFileSync(0, "utf8");
+    const parsed = parseUnifiedDiffStrict(input);
+    if (parsed.error) {
+      throw new CliError(parsed.error, EXIT_CODES.SCAN_FAILURE);
+    }
+    return input;
   }
 
   const args = ["diff", "--no-color", "--no-ext-diff", "--unified=3"];
+  let includeUntracked = false;
+
   if (opts.range) {
     args.push(opts.range);
   } else if (opts.base) {
@@ -167,7 +291,7 @@ function readGitDiff(opts: CliOptions): string {
   } else if (opts.staged) {
     args.push("--cached");
   } else {
-    // Check working tree vs HEAD if HEAD exists, else staged/working diff
+    includeUntracked = true;
     try {
       execFileSync("git", ["rev-parse", "--verify", "HEAD"], { stdio: "ignore" });
       args.push("HEAD");
@@ -176,10 +300,30 @@ function readGitDiff(opts: CliOptions): string {
     }
   }
 
-  return execFileSync("git", args, {
-    encoding: "utf8",
-    maxBuffer: 25 * 1024 * 1024,
-  });
+  let diff = "";
+  try {
+    diff = execFileSync("git", args, {
+      encoding: "utf8",
+      maxBuffer: 25 * 1024 * 1024,
+    });
+  } catch (err) {
+    throw new CliError(
+      `Git diff failed (check ref/shallow clone): ${err instanceof Error ? err.message : String(err)}`,
+      EXIT_CODES.SCAN_FAILURE
+    );
+  }
+
+  if (includeUntracked) {
+    try {
+      return diff + "\n" + buildUntrackedDiffs();
+    } catch (err) {
+      throw new CliError(
+        `Failed to inspect untracked files: ${err instanceof Error ? err.message : String(err)}`,
+        EXIT_CODES.SCAN_FAILURE
+      );
+    }
+  }
+  return diff;
 }
 
 function runInit(opts: CliOptions): number {
@@ -197,14 +341,14 @@ function runInit(opts: CliOptions): number {
     const hooksDir = path.resolve(cwd, ".git", "hooks");
     if (!fs.existsSync(hooksDir)) {
       console.error("Error: .git/hooks not found. Initialize a git repository first.");
-      return 1;
+      return EXIT_CODES.SCAN_FAILURE;
     }
     const hookFile = path.join(hooksDir, "pre-commit");
     if (!fs.existsSync(hookFile) || opts.force) {
       const script = [
         "#!/bin/sh",
         "# Installed by agent-guard init --hook",
-        "npx --no-install agent-guard scan --staged",
+        "npx --yes github:KRISHNA-MANOHAR123/agent-guard scan --staged",
         "",
       ].join("\n");
       fs.writeFileSync(hookFile, script, { encoding: "utf8", mode: 0o755 });
@@ -214,7 +358,33 @@ function runInit(opts: CliOptions): number {
     }
   }
 
-  return 0;
+  return EXIT_CODES.OK;
+}
+
+function runPolicyValidate(opts: CliOptions): number {
+  const target = path.resolve(process.cwd(), opts.configPath ?? ".agent-guard-policy.json");
+  if (!fs.existsSync(target)) {
+    throw new CliError(`Policy file not found: ${target}`, EXIT_CODES.INVALID_CONFIG);
+  }
+  const raw = fs.readFileSync(target, "utf8");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new CliError(
+      `Invalid JSON in ${target}: ${err instanceof Error ? err.message : String(err)}`,
+      EXIT_CODES.INVALID_CONFIG
+    );
+  }
+  const result = validatePolicy(parsed);
+  if (!result.valid) {
+    console.error(`Policy invalid (${result.errors.length} error(s)):`);
+    for (const e of result.errors) console.error(`  - ${e}`);
+    return EXIT_CODES.INVALID_CONFIG;
+  }
+  console.log(`Policy valid: ${target}`);
+  for (const w of result.warnings) console.log(`  warning: ${w}`);
+  return EXIT_CODES.OK;
 }
 
 function main(): number {
@@ -222,19 +392,36 @@ function main(): number {
 
   if (opts.command === "help") {
     printHelp();
-    return 0;
+    return EXIT_CODES.OK;
   }
 
   if (opts.command === "version") {
     console.log(VERSION);
-    return 0;
+    return EXIT_CODES.OK;
   }
 
   if (opts.command === "init") {
     return runInit(opts);
   }
 
-  const loaded: AgentGuardConfig = loadConfig(opts.configPath);
+  if (opts.command === "policy-validate") {
+    return runPolicyValidate(opts);
+  }
+
+  let loaded: AgentGuardConfig;
+  try {
+    if (opts.base && !opts.configPath) {
+      loaded = loadConfigFromBaseIfAvailable(opts.base) ?? loadConfig(opts.configPath);
+    } else {
+      loaded = loadConfig(opts.configPath);
+    }
+  } catch (err) {
+    throw new CliError(
+      `Invalid configuration: ${err instanceof Error ? err.message : String(err)}`,
+      EXIT_CODES.INVALID_CONFIG
+    );
+  }
+
   const config: AgentGuardConfig = {
     ...loaded,
     failOn: opts.failOn ?? loaded.failOn,
@@ -244,14 +431,27 @@ function main(): number {
   const diffText = readGitDiff(opts);
   const result = scanDiff(diffText, config);
 
-  if (opts.json) {
-    console.log(formatJson(result));
-  } else {
-    const useColor = !opts.noColor && process.stdout.isTTY && !process.env.NO_COLOR;
-    console.log(formatHuman(result, Boolean(useColor)));
+  switch (opts.format) {
+    case "json":
+      console.log(formatJson(result));
+      break;
+    case "markdown":
+      console.log(formatMarkdown(result));
+      break;
+    case "html":
+      console.log(formatHtml(result));
+      break;
+    case "sarif":
+      console.log(formatSarif(result, VERSION));
+      break;
+    default: {
+      const useColor = !opts.noColor && process.stdout.isTTY && !process.env.NO_COLOR;
+      console.log(formatHuman(result, Boolean(useColor)));
+      break;
+    }
   }
 
-  return result.passed ? 0 : 1;
+  return result.passed ? EXIT_CODES.OK : EXIT_CODES.FINDINGS;
 }
 
 try {
@@ -259,5 +459,5 @@ try {
 } catch (err) {
   const message = err instanceof Error ? err.message : String(err);
   console.error(`agent-guard error: ${message}`);
-  process.exitCode = 2;
+  process.exitCode = err instanceof CliError ? err.exitCode : EXIT_CODES.INTERNAL_ERROR;
 }

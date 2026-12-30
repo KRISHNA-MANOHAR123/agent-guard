@@ -50,6 +50,14 @@
     }
   </script>
 
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet" />
@@ -370,7 +378,32 @@
     footer a { color: var(--muted); text-decoration: none; }
     footer a:hover { color: var(--accent); }
 
-    .reveal { opacity: 0; transform: translateY(28px); }
+    .reveal { opacity: 0; transform: translateY(28px); transition: opacity 0.6s ease, transform 0.6s ease; }
+    .reveal.is-visible { opacity: 1; transform: translateY(0); }
+
+    /* Interactive bouncy letter physics */
+    .bouncy-word { display: inline-block; white-space: nowrap; }
+    .bouncy-char {
+      display: inline-block;
+      cursor: pointer;
+      user-select: none;
+      transition: color 0.18s ease, text-shadow 0.18s ease;
+      transform-origin: center bottom;
+      will-change: transform;
+    }
+    .bouncy-char.is-bouncing {
+      animation: letter-bounce 0.68s cubic-bezier(0.22, 1.4, 0.36, 1) forwards;
+      color: var(--accent);
+      text-shadow: 0 0 22px rgba(200, 255, 0, 0.55);
+    }
+    @keyframes letter-bounce {
+      0% { transform: translateY(0) scale(1, 1) rotate(0deg); }
+      22% { transform: translateY(-24px) scale(0.92, 1.18) rotate(-6deg); }
+      45% { transform: translateY(4px) scale(1.12, 0.88) rotate(4deg); }
+      68% { transform: translateY(-10px) scale(0.96, 1.06) rotate(-2deg); }
+      85% { transform: translateY(2px) scale(1.03, 0.97) rotate(1deg); }
+      100% { transform: translateY(0) scale(1, 1) rotate(0deg); }
+    }
 
     @media (max-width: 720px) {
       .cards-grid { grid-template-columns: 1fr; }
@@ -414,7 +447,7 @@
       </div>
       <div class="install-bar hero-stagger">
         <span class="prompt">$</span>
-        <code id="install-cmd">npx agent-guard init --hook</code>
+        <code id="install-cmd">npx github:KRISHNA-MANOHAR123/agent-guard init --hook</code>
         <button class="copy-btn" type="button" onclick="copyText('install-cmd', this)">Copy</button>
       </div>
       <div class="stats-strip hero-stagger">
@@ -562,7 +595,7 @@
     const PLUGINS = {
       claude: `<span class="t-ok"># Claude Code Plugin (.claude-plugin/plugin.json)</span>\n.claude-plugin/\n  ├── plugin.json\n  └── marketplace.json\ncommands/\n  ├── guard.md        <span class="t-dim"># /guard slash command</span>\n  └── guard-init.md   <span class="t-dim"># /guard-init slash command</span>\nCLAUDE.md\n\n<span class="t-dim">$ claude plugin validate .</span>`,
       gemini: `<span class="t-ok"># Gemini CLI Extension (gemini-extension.json)</span>\ngemini-extension.json\n.gemini/config.json\nGEMINI.md\ncommands/\n  ├── guard.md\n  └── guard-init.md\n\n<span class="t-dim"># Run /guard before committing in any Gemini CLI session.</span>`,
-      codex: `<span class="t-ok"># Codex Skill &amp; Instructions (AGENTS.md)</span>\nAGENTS.md\nskills/agent-guard/SKILL.md\n.well-known/ai-plugin.json\n\n<span class="t-dim">$ npx agent-guard scan --base origin/main --allow "src/**" --json</span>`,
+      codex: `<span class="t-ok"># Codex Skill &amp; Instructions (AGENTS.md)</span>\nAGENTS.md\nskills/agent-guard/SKILL.md\n.well-known/ai-plugin.json\n\n<span class="t-dim">$ npx github:KRISHNA-MANOHAR123/agent-guard scan --base origin/main --allow "src/**" --json</span>`,
       action: `<span class="t-ok"># .github/workflows/agent-guard.yml</span>\n- uses: actions/checkout@v4\n  with:\n    fetch-depth: 0\n- uses: KRISHNA-MANOHAR123/agent-guard@v0.1.0\n  with:\n    base: origin/\${{ github.base_ref }}\n    fail-on: high`
     };
 
@@ -601,9 +634,66 @@
     });
   </script>
 
+    <script>
+      // Interactive bouncy letter splitter (works even without WebGL)
+      (function () {
+        const h1 = document.querySelector('.hero h1');
+        if (!h1) return;
+        const splitNode = (node, extraClass) => {
+          const text = node.textContent || '';
+          const frag = document.createDocumentFragment();
+          text.split(/(\s+)/).forEach((part) => {
+            if (!part) return;
+            if (/^\s+$/.test(part)) {
+              frag.appendChild(document.createTextNode(part));
+              return;
+            }
+            const word = document.createElement('span');
+            word.className = 'bouncy-word';
+            for (const ch of part) {
+              const span = document.createElement('span');
+              span.className = 'bouncy-char' + (extraClass ? ' ' + extraClass : '');
+              span.textContent = ch;
+              const triggerBounce = () => {
+                span.classList.remove('is-bouncing');
+                void span.offsetWidth;
+                span.classList.add('is-bouncing');
+              };
+              span.addEventListener('pointerenter', triggerBounce);
+              span.addEventListener('pointerdown', triggerBounce);
+              span.addEventListener('animationend', () => span.classList.remove('is-bouncing'));
+              word.appendChild(span);
+            }
+            frag.appendChild(word);
+          });
+          return frag;
+        };
+        const nodes = Array.from(h1.childNodes);
+        h1.innerHTML = '';
+        nodes.forEach((n) => {
+          if (n.nodeType === 3) {
+            h1.appendChild(splitNode(n, ''));
+          } else if (n.nodeType === 1) {
+            h1.appendChild(splitNode(n, n.classList.contains('grad') ? 'grad' : ''));
+          }
+        });
+      })();
+
+      // Reveal fallback observer so sections never stay invisible if CDN fails
+      const fallbackIO = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            fallbackIO.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.08 });
+      document.querySelectorAll('.reveal').forEach((el) => fallbackIO.observe(el));
+    </script>
+
   <script type="module">
-    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-    import { RoomEnvironment } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/environments/RoomEnvironment.js';
+    import * as THREE from 'three';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     import gsap from 'https://cdn.jsdelivr.net/npm/gsap@3.12.7/index.js';
     import { ScrollTrigger } from 'https://cdn.jsdelivr.net/npm/gsap@3.12.7/ScrollTrigger.js';
 
@@ -613,9 +703,10 @@
       y: 28, opacity: 0, duration: 0.95, stagger: 0.085, ease: 'power3.out', clearProps: 'transform'
     });
     document.querySelectorAll('.reveal').forEach((el) => {
-      gsap.to(el, {
-        opacity: 1, y: 0, duration: 0.85, ease: 'power3.out',
-        scrollTrigger: { trigger: el, start: 'top 86%', once: true }
+      el.classList.add('is-visible');
+      gsap.fromTo(el, { opacity: 0, y: 24 }, {
+        opacity: 1, y: 0, duration: 0.8, ease: 'power3.out',
+        scrollTrigger: { trigger: el, start: 'top 90%', once: true }
       });
     });
     document.querySelectorAll('.stat-val[data-count]').forEach((el) => {
@@ -633,8 +724,9 @@
     }, { passive: true });
 
     // --- Three.js PBR Photorealistic Sphere + Volumetric Aurora Shader ---
-    const canvas = document.getElementById('webgl-bg');
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    try {
+      const canvas = document.getElementById('webgl-bg');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -901,6 +993,11 @@
       renderer.render(scene, camera);
     }
     animate();
+    } catch (err) {
+      console.warn('WebGL fallback active:', err);
+      document.body.style.background =
+        'radial-gradient(circle at 75% 32%, rgba(200,255,0,0.14), transparent 45%), radial-gradient(circle at 20% 70%, rgba(0,245,160,0.09), transparent 50%), #040507';
+    }
   </script>
 </body>
 </html>

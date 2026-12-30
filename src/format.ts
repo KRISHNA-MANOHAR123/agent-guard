@@ -31,7 +31,7 @@ function severityLabel(severity: Severity, useColor: boolean): string {
 
 export function formatHuman(result: ScanResult, useColor: boolean): string {
   const lines: string[] = [];
-  const { summary, findings, passed, failOn } = result;
+  const { summary, findings, passed, failOn, suppressions, risk } = result;
 
   if (findings.length === 0) {
     lines.push(
@@ -39,6 +39,18 @@ export function formatHuman(result: ScanResult, useColor: boolean): string {
         `  agent-guard scanned ${summary.filesScanned} file(s) ` +
         `(+${summary.addedLines}/-${summary.deletedLines}) — no findings.`
     );
+    if (suppressions && suppressions.length > 0) {
+      lines.push(
+        colorize(
+          `NOTE  ${suppressions.length} inline suppression(s) active:`,
+          COLORS.yellow,
+          useColor
+        )
+      );
+      for (const s of suppressions) {
+        lines.push(`      ${s.ruleId} at ${s.file}:${s.line} — reason: ${s.reason}`);
+      }
+    }
     return lines.join("\n");
   }
 
@@ -55,6 +67,20 @@ export function formatHuman(result: ScanResult, useColor: boolean): string {
     lines.push("");
   }
 
+  if (suppressions && suppressions.length > 0) {
+    lines.push(
+      colorize(
+        `NOTE  ${suppressions.length} inline suppression(s) active:`,
+        COLORS.yellow,
+        useColor
+      )
+    );
+    for (const s of suppressions) {
+      lines.push(`      ${s.ruleId} at ${s.file}:${s.line} — reason: ${s.reason}`);
+    }
+    lines.push("");
+  }
+
   const statusText = passed
     ? colorize("PASS", `${COLORS.bold}${COLORS.green}`, useColor)
     : colorize("FAIL", `${COLORS.bold}${COLORS.red}`, useColor);
@@ -66,9 +92,11 @@ export function formatHuman(result: ScanResult, useColor: boolean): string {
     `${summary.bySeverity.low} low`,
   ].join(", ");
 
+  const riskText = risk ? ` | risk: ${risk.score}/${risk.maxScore} (${risk.level})` : "";
+
   lines.push(
     `${statusText}  ${summary.totalFindings} finding(s) across ${summary.filesScanned} file(s) ` +
-      `(+${summary.addedLines}/-${summary.deletedLines}) [${counts}] (fail-on: ${failOn})`
+      `(+${summary.addedLines}/-${summary.deletedLines}) [${counts}] (fail-on: ${failOn})${riskText}`
   );
 
   return lines.join("\n");

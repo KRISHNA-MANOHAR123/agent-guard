@@ -1,0 +1,158 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, it } from "node:test";
+import { DEFAULT_CONFIG } from "./config.js";
+import { parseUnifiedDiff } from "./diff.js";
+import { formatHuman, formatJson } from "./format.js";
+import { matchesAnyGlob } from "./glob.js";
+import { scanDiff } from "./scanner.js";
+
+function makeDiff(filePath: string, addedLines: string[], status: "new" | "mod" = "mod"): string {
+  const header =
+    status === "new"
+      ? `diff --git a/${filePath} b/${filePath}\nnew file mode 100644\n--- /dev/null\n+++ b/${filePath}\n@@ -0,0 +1,${addedLines.length} @@\n`
+      : `diff --git a/${filePath} b/${filePath}\n--- a/${filePath}\n+++ b/${filePath}\n@@ -1,1 +1,${addedLines.length + 1} @@\n const keep = true;\n`;
+  return header + addedLines.map((l) => `+${l}`).join("\n") + "\n";
+}
+
+describe("glob matching", () => {
+  it("matches single and recursive wildcards", () => {
+    assert.equal(matchesAnyGlob("src/auth/login.ts", ["src/**/*.ts"]), true);
+    assert.equal(matchesAnyGlob(".github/workflows/ci.yml", [".github/workflows/**"]), true);
+    assert.equal(matchesAnyGlob("src/app.js", ["src/**/*.ts"]), false);
+    assert.equal(matchesAnyGlob("./src/a.ts", ["src/*.ts"]), true);
+  });
+});
+
+describe("parseUnifiedDiff", () => {
+  it("parses added, modified, and line numbers accurately", () => {
+    const diff = makeDiff("src/example.ts", ["const a = 1;", "const b = 2;"]);
+    const files = parseUnifiedDiff(diff);
+    assert.equal(files.length, 1);
+    assert.equal(files[0].path, "src/example.ts");
+    assert.equal(files[0].addedLines, 2);
+    assert.equal(files[0].lines[1].type, "add");
+    assert.equal(files[0].lines[1].newLine, 2);
+  });
+});
+
+describe("scanDiff rules", () => {
+  it("detects and redacts API keys without leaking raw values", () => {
+    const fakeOpenAI = "sk-" + "proj-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4";
+    const fakeGitHub = "gh" + "p_" + "Z9y8X7w6V5u4T3s2R1q0P9o8";
+    const diff = makeDiff("src/config.ts", [
+      `const openaiKey = "${fakeOpenAI}";`,
+      `const ghToken = "${fakeGitHub}";`,
+    ]);
+
+    const result = scanDiff(diff, DEFAULT_CONFIG);
+    assert.equal(result.passed, false);
+    assert.equal(result.summary.bySeverity.critical, 2);
+
+    const rendered = formatHuman(result, false) + formatJson(result);
+    assert.equal(rendered.includes(fakeOpenAI), false, "raw OpenAI key must be redacted");
+    assert.equal(rendered.includes(fakeGitHub), false, "raw GitHub token must be redacted");
+  });
+
+  it("flags silently skipped tests across JS, Python, Go, and Rust", () => {
+    const diff =
+      makeDiff("src/app.test.ts", [`test.skip("flaky auth test", () => {});`]) +
+      makeDiff("tests/test_api.py", [`@pytest.mark.skip(reason="later")`]) +
+      makeDiff("pkg/server_test.go", [`t.Skip("skipping on ci")`]) +
+      makeDiff("src/lib.rs", [`#[ignore]`]);
+
+    const result = scanDiff(diff, DEFAULT_CONFIG);
+    assert.equal(result.passed, false);
+    assert.equal(result.summary.byCategory["test-integrity"], 4);
+  });
+
+  it("flags dangerous commands and dynamic execution", () => {
+    const diff = makeDiff("scripts/deploy.sh", [
+      "rm -rf /",
+      "chmod 777 ./public",
+      "git push --force origin main",
+    ]);
+    const result = scanDiff(diff, DEFAULT_CONFIG);
+    assert.equal(result.passed, false);
+    assert.equal(result.summary.byCategory.dangerous, 3);
+  });
+
+  it("enforces protected paths and explicit allowlist scope", () => {
+    const diff = makeDiff(".github/workflows/ci.yml", ["run: echo hi"]);
+    const result = scanDiff(diff, {
+      ...DEFAULT_CONFIG,
+      allow: ["src/**"],
+    });
+    assert.equal(result.passed, false);
+    const ids = result.findings.map((f) => f.ruleId);
+    assert.ok(ids.includes("scope/protected-path"));
+    assert.ok(ids.includes("scope/outside-allowlist"));
+  });
+
+  it("passes clean changes with zero findings", () => {
+    const diff = makeDiff("src/math.ts", ["export const add = (a: number, b: number) => a + b;"]);
+    const result = scanDiff(diff, DEFAULT_CONFIG);
+    assert.equal(result.passed, true);
+    assert.equal(result.summary.totalFindings, 0);
+  });
+
+  it("respects failOn threshold and disabledRules", () => {
+    const diff = makeDiff("src/app.ts", ["console.log('debug');"]);
+    const warnOnly = scanDiff(diff, { ...DEFAULT_CONFIG, failOn: "high" });
+    assert.equal(warnOnly.passed, true);
+    assert.equal(warnOnly.summary.bySeverity.low, 1);
+
+    const strictFail = scanDiff(diff, { ...DEFAULT_CONFIG, failOn: "low" });
+    assert.equal(strictFail.passed, false);
+
+    const disabled = scanDiff(diff, {
+      ...DEFAULT_CONFIG,
+      failOn: "low",
+      disabledRules: ["debug/console-log"],
+    });
+    assert.equal(disabled.passed, true);
+    assert.equal(disabled.summary.totalFindings, 0);
+  });
+});
+
+describe("CLI end-to-end", () => {
+  const cliPath = path.resolve(process.cwd(), "dist", "cli.js");
+
+  it("scans --stdin with --json and exits 1 on critical findings", () => {
+    const fakeKey = "AK" + "IA" + "IOSFODNN7EXAMPLE";
+    const diff = makeDiff("src/aws.ts", [`export const key = "${fakeKey}";`]);
+
+    let exitCode = 0;
+    let stdout = "";
+    try {
+      stdout = execFileSync(process.execPath, [cliPath, "scan", "--stdin", "--json"], {
+        input: diff,
+        encoding: "utf8",
+      });
+    } catch (err: unknown) {
+      const e = err as { status: number; stdout: string };
+      exitCode = e.status;
+      stdout = e.stdout;
+    }
+
+    assert.equal(exitCode, 1);
+    const parsed = JSON.parse(stdout);
+    assert.equal(parsed.passed, false);
+    assert.equal(parsed.findings[0].ruleId, "secret/aws-access-key");
+    assert.equal(stdout.includes(fakeKey), false);
+  });
+
+  it("creates starter config via init", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "agent-guard-init-"));
+    try {
+      execFileSync(process.execPath, [cliPath, "init"], { cwd: tmp, encoding: "utf8" });
+      const created = JSON.parse(fs.readFileSync(path.join(tmp, ".agent-guard.json"), "utf8"));
+      assert.equal(created.failOn, "high");
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});

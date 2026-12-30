@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>agent-guard — Safety &amp; Scope Guard for AI Coding Agents</title>
+  <meta name="description" content="Zero-dependency CLI &amp; GitHub Action that catches secret leaks, skipped tests, dangerous commands, and scope drift in AI-generated diffs." />
+  <meta property="og:title" content="agent-guard — Safety &amp; Scope Guard for AI Coding Agents" />
+  <meta property="og:description" content="Catch secret leaks, skipped tests, dangerous commands, and scope drift before AI agents commit to main." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #080808;
+      --surface: #121212;
+      --surface-2: #181818;
+      --border: rgba(255, 255, 255, 0.09);
+      --accent: #C8FF00;
+      --accent-dim: rgba(200, 255, 0, 0.14);
+      --danger: #FF4D4D;
+      --warn: #FFC247;
+      --text: #F4F4F0;
+      --muted: #9A9A94;
+      --font-display: 'Space Grotesk', system-ui, sans-serif;
+      --font-body: 'Inter', system-ui, sans-serif;
+      --font-mono: 'Space Mono', ui-monospace, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; background: var(--bg); color: var(--text); }
+    body {
+      font-family: var(--font-body);
+      background: var(--bg);
+      color: var(--text);
+      overflow-x: hidden;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #webgl-bg {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .grain-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      opacity: 0.035;
+      background-image: radial-gradient(rgba(255,255,255,0.85) 0.5px, transparent 0.5px);
+      background-size: 3px 3px;
+    }
+
+    .vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background: radial-gradient(circle at center, transparent 42%, rgba(0,0,0,0.78) 100%);
+    }
+
+    header, main, footer { position: relative; z-index: 2; }
+
+    nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 1.4rem 1.5rem;
+    }
+
+    .brand {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.95rem;
+      letter-spacing: 0.04em;
+      color: var(--text);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+    }
+
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 14px var(--accent);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 1.4rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .nav-links a {
+      color: var(--muted);
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+    .nav-links a:hover { color: var(--accent); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.75rem 1.35rem;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    .btn:hover { transform: translateY(-2px); }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #080808;
+      box-shadow: 0 0 28px rgba(200, 255, 0, 0.22);
+    }
+    .btn-primary:hover { box-shadow: 0 0 38px rgba(200, 255, 0, 0.38); }
+
+    .btn-ghost {
+      background: rgba(18, 18, 18, 0.7);
+      color: var(--text);
+      border-color: var(--border);
+      backdrop-filter: blur(8px);
+    }
+    .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+    .hero {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 5.5rem 1.5rem 4rem;
+      min-height: 78vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+      color: var(--accent);
+      margin-bottom: 1.25rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+    .eyebrow::before {
+      content: "";
+      width: 24px;
+      height: 1px;
+      background: var(--accent);
+    }
+
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.8rem, 7vw, 5.8rem);
+      font-weight: 700;
+      line-height: 0.96;
+      letter-spacing: -0.035em;
+      max-width: 13ch;
+      margin-bottom: 1.5rem;
+    }
+
+    .accent { color: var(--accent); }
+
+    .hero-sub {
+      color: var(--muted);
+      font-size: clamp(1rem, 1.5vw, 1.2rem);
+      max-width: 56ch;
+      margin-bottom: 2.2rem;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.9rem;
+      align-items: center;
+      margin-bottom: 1.7rem;
+    }
+
+    .install-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.9rem;
+      background: rgba(18, 18, 18, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.75rem 1rem;
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      backdrop-filter: blur(12px);
+      max-width: fit-content;
+    }
+    .install-bar code { color: var(--text); }
+    .copy-btn {
+      background: var(--accent-dim);
+      color: var(--accent);
+      border: 1px solid rgba(200, 255, 0, 0.3);
+      border-radius: 6px;
+      padding: 0.3rem 0.6rem;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      cursor: pointer;
+    }
+
+    section {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 4.5rem 1.5rem;
+    }
+
+    .section-label {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--accent);
+      margin-bottom: 0.6rem;
+    }
+
+    h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.9rem, 3.8vw, 3rem);
+      letter-spacing: -0.025em;
+      margin-bottom: 2rem;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 1rem;
+    }
+
+    .card {
+      background: rgba(18, 18, 18, 0.78);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1.5rem;
+      backdrop-filter: blur(14px);
+      transition: border-color 0.25s ease, transform 0.25s ease;
+    }
+    .card:hover { border-color: rgba(200, 255, 0, 0.4); transform: translateY(-3px); }
+
+    .card-tag {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      margin-bottom: 0.65rem;
+    }
+    .card h3 {
+      font-family: var(--font-display);
+      font-size: 1.18rem;
+      margin-bottom: 0.5rem;
+    }
+    .card p { color: var(--muted); font-size: 0.92rem; }
+
+    .terminal-wrap {
+      background: rgba(12, 12, 12, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      overflow: hidden;
+      backdrop-filter: blur(16px);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+    }
+
+    .terminal-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.8rem;
+      padding: 0.9rem 1.2rem;
+      background: rgba(255, 255, 255, 0.03);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .dots { display: inline-flex; gap: 0.42rem; }
+    .dots span { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.18); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .tab {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 0.3rem 0.78rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      cursor: pointer;
+    }
+    .tab.active {
+      background: var(--accent);
+      color: #080808;
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+
+    pre.terminal-body {
+      padding: 1.4rem 1.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      line-height: 1.65;
+      overflow-x: auto;
+      color: #E6E6E0;
+      white-space: pre-wrap;
+    }
+
+    .t-crit { color: var(--danger); font-weight: 700; }
+    .t-warn { color: var(--warn); font-weight: 700; }
+    .t-ok { color: var(--accent); font-weight: 700; }
+    .t-dim { color: var(--muted); }
+
+    .cta-box {
+      background: linear-gradient(135deg, rgba(200, 255, 0, 0.1), rgba(18, 18, 18, 0.88));
+      border: 1px solid rgba(200, 255, 0, 0.28);
+      border-radius: 22px;
+      padding: 3rem 2rem;
+      text-align: center;
+      backdrop-filter: blur(14px);
+    }
+    .cta-box h2 { margin-bottom: 0.9rem; }
+    .cta-box p { color: var(--muted); max-width: 52ch; margin: 0 auto 1.8rem; }
+
+    footer {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 2rem 1.5rem 3.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 1rem;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      border-top: 1px solid var(--border);
+    }
+    footer a { color: var(--muted); text-decoration: none; }
+    footer a:hover { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <canvas id="webgl-bg" aria-hidden="true"></canvas>
+  <div class="grain-overlay" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <header>
+    <nav>
+      <a class="brand" href="#top"><span class="brand-dot"></span>agent-guard</a>
+      <div class="nav-links">
+        <a href="#checks">Checks</a>
+        <a href="#demo">Live Demo</a>
+        <a href="https://github.com/KRISHNA-MANOHAR123/agent-guard" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <span class="eyebrow">v0.1.0 &bull; Zero Dependencies &bull; MIT</span>
+      <h1>Stop AI agents from shipping <span class="accent">mistakes.</span></h1>
+      <p class="hero-sub">
+        A sub-second pre-commit CLI and GitHub Action that catches leaked secrets, silently skipped tests,
+        destructive commands, and scope drift across Claude Code, Codex, Gemini CLI, Cursor, and OpenCode.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://github.com/KRISHNA-MANOHAR123/agent-guard" target="_blank" rel="noopener noreferrer">★ Star on GitHub</a>
+        <a class="btn btn-ghost" href="#demo">See Interactive Demo</a>
+      </div>
+      <div class="install-bar">
+        <code id="install-cmd">npx agent-guard init --hook</code>
+        <button class="copy-btn" type="button" onclick="copyInstall()">Copy</button>
+      </div>
+    </section>
+
+    <section id="checks">
+      <div class="section-label">Built-in Defense</div>
+      <h2>Every diff, verified before <span class="accent">main.</span></h2>
+      <div class="grid">
+        <article class="card">
+          <div class="card-tag">Critical &bull; Redacted</div>
+          <h3>Secret Leak Shield</h3>
+          <p>Detects OpenAI, Anthropic, GitHub, AWS, Stripe, Slack, Google keys, private keys, and JWTs—always masked in logs.</p>
+        </article>
+        <article class="card">
+          <div class="card-tag">High &bull; Multi-Language</div>
+          <h3>Test-Integrity Guard</h3>
+          <p>Catches newly added <code>test.skip</code>, <code>t.Skip</code>, <code>@pytest.mark.skip</code>, and <code>#[ignore]</code> before agents silence failures.</p>
+        </article>
+        <article class="card">
+          <div class="card-tag">Critical / High</div>
+          <h3>Destructive Ops Blocker</h3>
+          <p>Flags <code>rm -rf /</code>, <code>git push --force</code>, <code>DROP TABLE</code>, <code>eval()</code>, <code>chmod 777</code>, and interpolated shell execution.</p>
+        </article>
+        <article class="card">
+          <div class="card-tag">Scope &amp; Hygiene</div>
+          <h3>Scope Drift &amp; Bloat</h3>
+          <p>Locks agents to <code>--allow</code> globs, protects CI workflows and migrations, and flags empty <code>catch {}</code> blocks and debug logs.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="demo">
+      <div class="section-label">Interactive Output</div>
+      <h2>Built for humans <span class="accent">&amp;</span> agents.</h2>
+      <div class="terminal-wrap">
+        <div class="terminal-top">
+          <div class="dots"><span></span><span></span><span></span></div>
+          <div class="tabs" role="tablist">
+            <button class="tab active" type="button" data-mode="secret" onclick="setDemo('secret')">Secret Leak</button>
+            <button class="tab" type="button" data-mode="skip" onclick="setDemo('skip')">Skipped Test</button>
+            <button class="tab" type="button" data-mode="scope" onclick="setDemo('scope')">Scope Drift</button>
+            <button class="tab" type="button" data-mode="json" onclick="setDemo('json')">Agent --json</button>
+          </div>
+        </div>
+        <pre class="terminal-body" id="demo-output"></pre>
+      </div>
+    </section>
+
+    <section>
+      <div class="cta-box">
+        <h2>One command. Every AI agent guarded.</h2>
+        <p>Install the pre-commit hook locally or add the composite GitHub Action to every pull request. Open source under MIT.</p>
+        <div class="cta-row" style="justify-content:center; margin-bottom:0;">
+          <a class="btn btn-primary" href="https://github.com/KRISHNA-MANOHAR123/agent-guard" target="_blank" rel="noopener noreferrer">★ View on GitHub</a>
+          <a class="btn btn-ghost" href="https://github.com/KRISHNA-MANOHAR123/agent-guard/blob/main/README.md" target="_blank" rel="noopener noreferrer">Read Docs</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>MIT &copy; 2026 PAYYAVULA KRISHNA MANOHAR</span>
+    <span><a href="https://github.com/KRISHNA-MANOHAR123/agent-guard" target="_blank" rel="noopener noreferrer">github.com/KRISHNA-MANOHAR123/agent-guard</a></span>
+  </footer>
+
+  <script>
+    const DEMOS = {
+      secret: `<span class="t-dim">$ agent-guard scan --staged</span>
+
+<span class="t-crit">CRITICAL</span> secret/openai-key  src/client.ts:14
+         Possible OpenAI API key detected in added code.
+         <span class="t-dim">&gt; const apiKey = "sk-p***9z";</span>
+         <span class="t-dim">Fix: Remove the key, rotate it immediately, and load it from an environment variable.</span>
+
+<span class="t-crit">FAIL</span>  1 finding(s) across 1 file(s) (+2/-0) [1 critical, 0 high, 0 medium, 0 low] (fail-on: high)`,
+      skip: `<span class="t-dim">$ agent-guard scan --base origin/main</span>
+
+<span class="t-crit">HIGH    </span> test/js-skip  src/auth.test.ts:42
+         Test was skipped or marked todo in added code.
+         <span class="t-dim">&gt; test.skip("rejects expired tokens", () =&gt; {});</span>
+         <span class="t-dim">Fix: Fix the underlying issue instead of disabling the test.</span>
+
+<span class="t-crit">FAIL</span>  1 finding(s) across 1 file(s) (+1/-1) [0 critical, 1 high, 0 medium, 0 low] (fail-on: high)`,
+      scope: `<span class="t-dim">$ agent-guard scan --allow "src/**"</span>
+
+<span class="t-crit">HIGH    </span> scope/outside-allowlist  .github/workflows/ci.yml:1
+         File is outside the allowed scope (src/**).
+         <span class="t-dim">Fix: Revert unrelated edits or update --allow / .agent-guard.json if intentional.</span>
+
+<span class="t-warn">MEDIUM  </span> scope/protected-path  .github/workflows/ci.yml:1
+         Protected or sensitive path modified (modified).
+
+<span class="t-crit">FAIL</span>  2 finding(s) across 1 file(s) (+3/-0) [0 critical, 1 high, 1 medium, 0 low] (fail-on: high)`,
+      json: `<span class="t-dim">$ agent-guard scan --staged --json</span>
+{
+  "passed": false,
+  "failOn": "high",
+  "summary": {
+    "filesScanned": 1,
+    "addedLines": 2,
+    "deletedLines": 0,
+    "totalFindings": 1,
+    "bySeverity": { "critical": 1, "high": 0, "medium": 0, "low": 0 }
+  },
+  "findings": [
+    {
+      "ruleId": "secret/openai-key",
+      "severity": "critical",
+      "file": "src/client.ts",
+      "line": 14,
+      "snippet": "const apiKey = \\"sk-p***9z\\";",
+      "suggestion": "Remove the key, rotate it immediately, and load it from an environment variable."
+    }
+  ]
+}`
+    };
+
+    function setDemo(mode) {
+      document.querySelectorAll('.tab').forEach((el) => {
+        el.classList.toggle('active', el.dataset.mode === mode);
+      });
+      document.getElementById('demo-output').innerHTML = DEMOS[mode];
+    }
+    setDemo('secret');
+
+    function copyInstall() {
+      const cmd = document.getElementById('install-cmd').textContent;
+      navigator.clipboard?.writeText(cmd);
+      const btn = document.querySelector('.copy-btn');
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+
+    const canvas = document.getElementById('webgl-bg');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 0, 7.2);
+
+    // Custom GLSL atmospheric shader backdrop
+    const bgGeo = new THREE.PlaneGeometry(24, 16);
+    const bgMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uMouse: { value: new THREE.Vector2(0, 0) },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec2 uMouse;
+        varying vec2 vUv;
+        void main() {
+          vec2 p = vUv - 0.5;
+          p -= uMouse * 0.06;
+          float d = length(p * vec2(1.4, 1.0));
+          float ring = smoothstep(0.015, 0.0, abs(fract(d * 6.0 - uTime * 0.18) - 0.5));
+          float glow = exp(-d * 3.1) * 0.22;
+          vec3 col = vec3(0.031, 0.031, 0.031);
+          col += vec3(0.784, 1.0, 0.0) * (glow + ring * 0.045 * exp(-d * 2.0));
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+      depthWrite: false,
+    });
+    const bgMesh = new THREE.Mesh(bgGeo, bgMat);
+    bgMesh.position.z = -5;
+    scene.add(bgMesh);
+
+    // 3D Fresnel geometric shield core
+    const shieldGroup = new THREE.Group();
+    shieldGroup.position.set(2.3, 0.1, 0);
+    scene.add(shieldGroup);
+
+    const coreGeo = new THREE.IcosahedronGeometry(1.75, 2);
+    const coreMat = new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 } },
+      vertexShader: `
+        varying vec3 vNormal;
+        varying vec3 vViewPos;
+        uniform float uTime;
+        void main() {
+          vec3 pos = position * (1.0 + 0.025 * sin(position.y * 4.0 + uTime * 1.4));
+          vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+          vNormal = normalize(normalMatrix * normal);
+          vViewPos = -mvPosition.xyz;
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vNormal;
+        varying vec3 vViewPos;
+        void main() {
+          vec3 viewDir = normalize(vViewPos);
+          float fresnel = pow(1.0 - max(dot(vNormal, viewDir), 0.0), 2.8);
+          vec3 acid = vec3(0.784, 1.0, 0.0);
+          vec3 base = vec3(0.06, 0.07, 0.06);
+          gl_FragColor = vec4(mix(base, acid, fresnel * 0.95), 0.55 + fresnel * 0.45);
+        }
+      `,
+      transparent: true,
+    });
+    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+    shieldGroup.add(coreMesh);
+
+    const wireMat = new THREE.MeshBasicMaterial({
+      color: 0xC8FF00,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.16,
+    });
+    const wireMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1.92, 1), wireMat);
+    shieldGroup.add(wireMesh);
+
+    // Orbital radar rings
+    const ringGeo = new THREE.TorusGeometry(2.55, 0.012, 12, 128);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xC8FF00, transparent: true, opacity: 0.35 });
+    const ringA = new THREE.Mesh(ringGeo, ringMat);
+    ringA.rotation.x = Math.PI * 0.38;
+    shieldGroup.add(ringA);
+
+    const ringB = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12 }));
+    ringB.scale.setScalar(1.16);
+    ringB.rotation.set(Math.PI * 0.55, 0.5, 0);
+    shieldGroup.add(ringB);
+
+    // Particle field
+    const count = 420;
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const r = 2.6 + Math.random() * 5.5;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+      positions[i * 3 + 2] = r * Math.cos(phi);
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const pMat = new THREE.PointsMaterial({ color: 0xC8FF00, size: 0.032, transparent: true, opacity: 0.55 });
+    const particles = new THREE.Points(pGeo, pMat);
+    shieldGroup.add(particles);
+
+    const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
+    window.addEventListener('pointermove', (e) => {
+      mouse.tx = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.ty = -(e.clientY / window.innerHeight) * 2 + 1;
+    }, { passive: true });
+
+    let scrollProg = 0;
+    window.addEventListener('scroll', () => {
+      const max = Math.max(1, document.body.scrollHeight - window.innerHeight);
+      scrollProg = window.scrollY / max;
+    }, { passive: true });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+      mouse.x += (mouse.tx - mouse.x) * 0.05;
+      mouse.y += (mouse.ty - mouse.y) * 0.05;
+
+      bgMat.uniforms.uTime.value = t;
+      bgMat.uniforms.uMouse.value.set(mouse.x, mouse.y);
+      coreMat.uniforms.uTime.value = t;
+
+      shieldGroup.position.x = (window.innerWidth < 800 ? 0 : 2.3) - scrollProg * 2.2;
+      shieldGroup.position.y = 0.1 + Math.sin(t * 0.7) * 0.14 - scrollProg * 0.5;
+      shieldGroup.rotation.y = t * 0.18 + mouse.x * 0.35;
+      shieldGroup.rotation.x = mouse.y * 0.25 + scrollProg * 0.8;
+
+      wireMesh.rotation.y = -t * 0.12;
+      ringA.rotation.z = t * 0.28;
+      ringB.rotation.z = -t * 0.2;
+      particles.rotation.y = t * 0.04;
+
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>

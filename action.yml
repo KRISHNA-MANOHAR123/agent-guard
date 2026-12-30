@@ -1,0 +1,61 @@
+name: "agent-guard"
+description: "Catch secret leaks, skipped tests, dangerous commands, and scope drift in AI-generated diffs."
+author: "PAYYAVULA KRISHNA MANOHAR"
+branding:
+  icon: "shield"
+  color: "green"
+
+inputs:
+  base:
+    description: "Git base ref to diff against (e.g. origin/main)."
+    required: false
+    default: ""
+  fail-on:
+    description: "Minimum severity to fail the check (critical, high, medium, low, none)."
+    required: false
+    default: "high"
+  config:
+    description: "Optional path to .agent-guard.json config file."
+    required: false
+    default: ""
+  allow:
+    description: "Comma-separated glob patterns for allowed file paths."
+    required: false
+    default: ""
+  json:
+    description: "Output structured JSON report instead of human text."
+    required: false
+    default: "false"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+
+    - name: Build agent-guard
+      shell: bash
+      run: |
+        cd "${{ github.action_path }}"
+        npm ci --no-audit --no-fund
+        npm run build
+
+    - name: Run agent-guard scan
+      shell: bash
+      run: |
+        ARGS=(scan --fail-on "${{ inputs.fail-on }}")
+        if [ -n "${{ inputs.base }}" ]; then
+          ARGS+=(--base "${{ inputs.base }}")
+        fi
+        if [ -n "${{ inputs.config }}" ]; then
+          ARGS+=(--config "${{ inputs.config }}")
+        fi
+        if [ -n "${{ inputs.allow }}" ]; then
+          ARGS+=(--allow "${{ inputs.allow }}")
+        fi
+        if [ "${{ inputs.json }}" = "true" ]; then
+          ARGS+=(--json)
+        fi
+        node "${{ github.action_path }}/dist/cli.js" "${ARGS[@]}"

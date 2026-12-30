@@ -1,0 +1,56 @@
+{
+  "name": "agent-guard-cli",
+  "version": "0.1.0",
+  "description": "Zero-dependency safety, secret, test-integrity, and scope guard for AI coding agents.",
+  "keywords": [
+    "ai-agents",
+    "cli",
+    "security",
+    "pre-commit",
+    "github-actions",
+    "secret-detection",
+    "code-review",
+    "claude-code",
+    "codex",
+    "gemini-cli",
+    "opencode"
+  ],
+  "homepage": "https://github.com/KRISHNA-MANOHAR123/agent-guard#readme",
+  "bugs": {
+    "url": "https://github.com/KRISHNA-MANOHAR123/agent-guard/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/KRISHNA-MANOHAR123/agent-guard.git"
+  },
+  "license": "MIT",
+  "author": "PAYYAVULA KRISHNA MANOHAR",
+  "type": "module",
+  "bin": {
+    "agent-guard": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test \"dist/**/*.test.js\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "self-check": "npm run build && node dist/cli.js scan --help"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  }
+}

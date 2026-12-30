@@ -124,6 +124,10 @@ export function formatSarif(result: ScanResult, version = "2.0.0"): string {
             rules: Array.from(uniqueRules.values()),
           },
         },
+        properties: {
+          suppressions: result.suppressions ?? [],
+          risk: result.risk ?? null,
+        },
         results: result.findings.map((f) => ({
           ruleId: f.ruleId,
           level: sarifLevel(f.severity),

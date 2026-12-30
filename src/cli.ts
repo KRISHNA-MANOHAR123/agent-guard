@@ -411,7 +411,15 @@ function main(): number {
   let loaded: AgentGuardConfig;
   try {
     if (opts.base && !opts.configPath) {
-      loaded = loadConfigFromBaseIfAvailable(opts.base) ?? loadConfig(opts.configPath);
+      // Security invariant: in --base mode, NEVER fall back to the PR working
+      // tree's .agent-guard.json. If the base commit has no config, use DEFAULT_CONFIG.
+      loaded = loadConfigFromBaseIfAvailable(opts.base) ?? {
+        ...DEFAULT_CONFIG,
+        allow: [...DEFAULT_CONFIG.allow],
+        ignore: [...DEFAULT_CONFIG.ignore],
+        protectedPaths: [...DEFAULT_CONFIG.protectedPaths],
+        disabledRules: [],
+      };
     } else {
       loaded = loadConfig(opts.configPath);
     }

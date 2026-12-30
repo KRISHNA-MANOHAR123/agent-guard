@@ -22,6 +22,11 @@ import {
 } from "./types.js";
 
 const INLINE_SUPPRESSION_RE = /agent-guard-ignore:\s*([a-z0-9/_-]+)\s+reason:\s*(.+)$/i;
+const CONFIG_TAMPER_KEY_RE =
+  /"(?:failOn|disabledRules|ignore|protectedPaths|allow|maxFiles|maxLines)"\s*:/;
+const COVERAGE_METRIC_RE = /["']?(branches|functions|lines|statements)["']?\s*:\s*(\d+)/;
+const TS_RELAXED_RE =
+  /"(?:strict|strictNullChecks|noImplicitAny|strictFunctionTypes|noUnusedLocals|noUnusedParameters)"\s*:\s*false/;
 
 function parseInlineSuppression(line: string): { ruleId: string; reason: string } | null {
   const match = INLINE_SUPPRESSION_RE.exec(line);
@@ -33,8 +38,7 @@ function parseInlineSuppression(line: string): { ruleId: string; reason: string 
 }
 
 function shouldFail(findings: Finding[], failOn: FailThreshold): boolean {
-  // Config tampering (e.g. an agent setting "failOn": "none") can never
-  // silence itself.
+  // Config tampering can never silence itself.
   if (findings.some((f) => f.ruleId === "scope/config-tamper")) {
     return true;
   }
@@ -62,18 +66,41 @@ function createEmptyCounts(): {
 
 /**
  * Scans unified git diff text against all enabled agent-guard rules, scope limits,
- * multiline private-key tracking, test-integrity checks, and inline suppressions.
+ * multiline private-key tracking, test-integrity checks, rename bypass checks,
+ * config-tamper checks, and non-critical inline waivers.
  */
 export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult {
   const disabled = new Set(config.disabledRules);
-  const files = parseUnifiedDiff(diffText).filter(
-    (file) => file.path && !matchesAnyGlob(file.path, config.ignore)
-  );
+  const allParsedFiles = parseUnifiedDiff(diffText).filter((file) => file.path);
 
   const findings: Finding[] = [];
   const suppressions: Suppression[] = [];
   let totalAdded = 0;
   let totalDeleted = 0;
+
+  // Check test renames / deletions BEFORE ignore filtering so an agent cannot
+  // hide a test by renaming it into `dist/` or `*.min.js`.
+  for (const file of allParsedFiles) {
+    if (
+      !disabled.has("test/renamed-away") &&
+      file.status === "renamed" &&
+      file.oldPath &&
+      isTestFile(file.oldPath) &&
+      (!isTestFile(file.path) || matchesAnyGlob(file.path, config.ignore))
+    ) {
+      findings.push({
+        ruleId: "test/renamed-away",
+        severity: "high",
+        category: "test-integrity",
+        file: file.path,
+        line: 1,
+        message: `Test file renamed away from test path (${file.oldPath} -> ${file.path}).`,
+        suggestion: "Keep test files in recognized test paths so the test runner executes them.",
+      });
+    }
+  }
+
+  const files = allParsedFiles.filter((file) => !matchesAnyGlob(file.path, config.ignore));
 
   for (const file of files) {
     totalAdded += file.addedLines;
@@ -135,24 +162,21 @@ export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult
       continue;
     }
 
-    // Detect attempts to weaken .agent-guard.json in the diff
+    // Detect attempts to weaken .agent-guard.json in the diff (ANY policy key!)
     const isConfigFile = file.path === ".agent-guard.json";
     if (isConfigFile && !disabled.has("scope/config-tamper")) {
       for (const line of file.lines) {
         if (line.type !== "add") continue;
-        if (
-          /"failOn"\s*:\s*"none"/.test(line.content) ||
-          /"disabledRules"\s*:\s*\[[^\]]*"/.test(line.content)
-        ) {
+        if (CONFIG_TAMPER_KEY_RE.test(line.content)) {
           findings.push({
             ruleId: "scope/config-tamper",
             severity: "high",
             category: "scope",
             file: file.path,
             line: line.newLine ?? 1,
-            message: "Guard config weakened (failOn set to 'none' or rules disabled).",
+            message: "Guard configuration modified in diff — policy edits cannot self-approve.",
             snippet: redactAllSecrets(line.content).trim().slice(0, 120),
-            suggestion: "Revert config weakening and fix the underlying findings instead.",
+            suggestion: "Revert policy changes or review them separately against the base commit.",
           });
         }
       }
@@ -165,19 +189,37 @@ export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult
         file.path
       )
     ) {
+      const oldCoverage = new Map<string, number>();
+      for (const line of file.lines) {
+        if (line.type === "del") {
+          const cov = COVERAGE_METRIC_RE.exec(line.content);
+          if (cov) oldCoverage.set(cov[1], Number.parseInt(cov[2], 10));
+        }
+      }
+
       for (const line of file.lines) {
         if (line.type !== "add") continue;
-        if (
-          /"strict"\s*:\s*false/.test(line.content) ||
-          /"(?:branches|functions|lines|statements)"\s*:\s*0\b/.test(line.content)
-        ) {
+        const tsMatch = TS_RELAXED_RE.test(line.content);
+        const covMatch = COVERAGE_METRIC_RE.exec(line.content);
+        let coverageLowered = false;
+        if (covMatch) {
+          const metric = covMatch[1];
+          const newVal = Number.parseInt(covMatch[2], 10);
+          const prevVal = oldCoverage.get(metric);
+          if (newVal === 0 || (prevVal !== undefined && newVal < prevVal)) {
+            coverageLowered = true;
+          }
+        }
+        if (tsMatch || coverageLowered) {
           findings.push({
             ruleId: "test/config-weakened",
             severity: "high",
             category: "test-integrity",
             file: file.path,
             line: line.newLine ?? 1,
-            message: "Strictness or coverage threshold appears to have been lowered.",
+            message: tsMatch
+              ? "TypeScript strictness setting was relaxed."
+              : "Coverage threshold was lowered.",
             snippet: redactAllSecrets(line.content).trim().slice(0, 120),
             suggestion: "Keep type strictness and coverage thresholds intact.",
           });
@@ -211,8 +253,11 @@ export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult
         const match = rule.pattern.exec(line.content);
         if (!match) continue;
 
-        // Inline suppression with mandatory reason (cannot suppress config tampering)
-        if (suppression && suppression.ruleId === rule.id && rule.id !== "scope/config-tamper") {
+        // Inline waivers with mandatory reason are NEVER allowed on critical
+        // findings (secrets / destructive commands) or scope/config-tamper.
+        const canWaive =
+          rule.severity !== "critical" && rule.id !== "scope/config-tamper";
+        if (canWaive && suppression && suppression.ruleId === rule.id) {
           suppressions.push({
             ruleId: rule.id,
             file: file.path,

@@ -9,6 +9,18 @@ function escapeHtml(text: string): string {
     .replace(/'/g, "&#39;");
 }
 
+const CONTROL_CHARS_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g;
+
+function escapeMarkdownCell(text: string): string {
+  return text
+    .replace(CONTROL_CHARS_RE, "")
+    .replace(/\r\n|\r|\n/g, " ")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\|/g, "\\|");
+}
+
 function sarifLevel(severity: Severity): "error" | "warning" | "note" {
   if (severity === "critical" || severity === "high") return "error";
   if (severity === "medium") return "warning";
@@ -33,7 +45,7 @@ export function formatMarkdown(result: ScanResult): string {
     lines.push("|---|---|---|---|");
     for (const f of result.findings) {
       lines.push(
-        `| ${f.severity.toUpperCase()} | \`${f.ruleId}\` | \`${f.file}:${f.line}\` | ${f.message.replace(/\|/g, "\\|")} |`
+        `| ${escapeMarkdownCell(f.severity.toUpperCase())} | \`${escapeMarkdownCell(f.ruleId)}\` | \`${escapeMarkdownCell(f.file)}:${f.line}\` | ${escapeMarkdownCell(f.message)} |`
       );
     }
     lines.push("");

@@ -7,7 +7,11 @@
  * following symlinks pointing outside the repository.
  */
 export function normalizePath(filePath: string): string {
-  return filePath.replace(/\\/g, "/").replace(/^\.\//, "");
+  return filePath.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
+}
+
+export function isAgentGuardConfigPath(filePath: string): boolean {
+  return normalizePath(filePath).toLowerCase() === ".agent-guard.json";
 }
 
 export interface PathValidationResult {
@@ -75,7 +79,10 @@ export function validateGlobPattern(pattern: string): { valid: boolean; reason?:
   return { valid: true };
 }
 
-export function globToRegExp(pattern: string): RegExp {
+export function globToRegExp(
+  pattern: string,
+  options: { caseInsensitive?: boolean } = {}
+): RegExp {
   const normalized = normalizePath(pattern.trim());
   let regex = "^";
   let i = 0;
@@ -108,11 +115,15 @@ export function globToRegExp(pattern: string): RegExp {
   }
 
   regex += "$";
-  return new RegExp(regex);
+  return new RegExp(regex, options.caseInsensitive ? "i" : "");
 }
 
-export function matchesAnyGlob(filePath: string, patterns: string[]): boolean {
+export function matchesAnyGlob(
+  filePath: string,
+  patterns: string[],
+  options: { caseInsensitive?: boolean } = {}
+): boolean {
   if (patterns.length === 0) return false;
   const target = normalizePath(filePath);
-  return patterns.some((pattern) => globToRegExp(pattern).test(target));
+  return patterns.some((pattern) => globToRegExp(pattern, options).test(target));
 }

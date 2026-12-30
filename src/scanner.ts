@@ -1,5 +1,5 @@
 import { parseUnifiedDiff } from "./diff.js";
-import { matchesAnyGlob } from "./glob.js";
+import { isAgentGuardConfigPath, matchesAnyGlob } from "./glob.js";
 import { assessRisk } from "./risk.js";
 import { scanJsTsAddedCode } from "./syntax.js";
 import {
@@ -103,7 +103,7 @@ export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult
 
   // The guard's own config can never be hidden by ignore.
   const files = allParsedFiles.filter(
-    (file) => file.path === ".agent-guard.json" || !matchesAnyGlob(file.path, config.ignore)
+    (file) => isAgentGuardConfigPath(file.path) || !matchesAnyGlob(file.path, config.ignore)
   );
 
   for (const file of files) {
@@ -111,9 +111,10 @@ export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult
     totalDeleted += file.deletedLines;
 
     // Scope: protected paths check (default severity: HIGH so default failOn blocks edits)
+    // Match case-insensitively to prevent .ENV / .GITHUB/WORKFLOWS bypasses on Windows/macOS.
     if (
       !disabled.has("scope/protected-path") &&
-      matchesAnyGlob(file.path, config.protectedPaths)
+      matchesAnyGlob(file.path, config.protectedPaths, { caseInsensitive: true })
     ) {
       findings.push({
         ruleId: "scope/protected-path",
@@ -163,12 +164,39 @@ export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult
           suggestion: "Keep tests intact or confirm the deletion was explicitly requested.",
         });
       }
+      if (isAgentGuardConfigPath(file.path) || (file.oldPath && isAgentGuardConfigPath(file.oldPath))) {
+        findings.push({
+          ruleId: "scope/config-tamper",
+          severity: "high",
+          category: "scope",
+          file: file.path,
+          line: 1,
+          message: "Guard configuration was deleted in diff — policy edits cannot self-approve.",
+          suggestion: "Revert policy changes or review them separately against the base commit.",
+        });
+      }
       continue;
     }
 
-    // Detect attempts to weaken .agent-guard.json in the diff (ANY policy key!)
-    const isConfigFile = file.path === ".agent-guard.json";
-    if (isConfigFile && !disabled.has("scope/config-tamper")) {
+    // Detect attempts to weaken .agent-guard.json in the diff (ANY policy key,
+    // plus add/rename). Never allow disabledRules to silence this rule.
+    const isConfigFile = isAgentGuardConfigPath(file.path);
+    const wasConfigFile = Boolean(file.oldPath && isAgentGuardConfigPath(file.oldPath));
+    if (
+      (isConfigFile || wasConfigFile) &&
+      (file.status === "renamed" || file.status === "added")
+    ) {
+      findings.push({
+        ruleId: "scope/config-tamper",
+        severity: "high",
+        category: "scope",
+        file: file.path,
+        line: 1,
+        message: `Guard configuration was ${file.status} in diff — policy edits cannot self-approve.`,
+        suggestion: "Revert policy changes or review them separately against the base commit.",
+      });
+    }
+    if (isConfigFile) {
       for (const line of file.lines) {
         if (line.type !== "add") continue;
         if (CONFIG_TAMPER_KEY_RE.test(line.content)) {

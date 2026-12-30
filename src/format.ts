@@ -11,6 +11,14 @@ const COLORS = {
   magenta: "\x1b[35m",
 };
 
+// Strip C0/C1 control characters (including ANSI escape sequences) to prevent
+// terminal log injection / output spoofing via crafted filenames or snippets.
+const CONTROL_CHARS_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g;
+
+function sanitizeTerminal(text: string): string {
+  return text.replace(CONTROL_CHARS_RE, "").replace(/\r\n|\r|\n/g, " ");
+}
+
 function colorize(text: string, code: string, useColor: boolean): string {
   return useColor ? `${code}${text}${COLORS.reset}` : text;
 }
@@ -48,22 +56,24 @@ export function formatHuman(result: ScanResult, useColor: boolean): string {
         )
       );
       for (const s of suppressions) {
-        lines.push(`      ${s.ruleId} at ${s.file}:${s.line} — reason: ${s.reason}`);
+        lines.push(
+          `      ${sanitizeTerminal(s.ruleId)} at ${sanitizeTerminal(s.file)}:${s.line} — reason: ${sanitizeTerminal(s.reason)}`
+        );
       }
     }
     return lines.join("\n");
   }
 
   for (const f of findings) {
-    const loc = `${f.file}:${f.line}`;
+    const loc = `${sanitizeTerminal(f.file)}:${f.line}`;
     lines.push(
-      `${severityLabel(f.severity, useColor)} ${colorize(f.ruleId, COLORS.magenta, useColor)}  ${colorize(loc, COLORS.bold, useColor)}`
+      `${severityLabel(f.severity, useColor)} ${colorize(sanitizeTerminal(f.ruleId), COLORS.magenta, useColor)}  ${colorize(loc, COLORS.bold, useColor)}`
     );
-    lines.push(`         ${f.message}`);
+    lines.push(`         ${sanitizeTerminal(f.message)}`);
     if (f.snippet) {
-      lines.push(`         ${colorize("> " + f.snippet, COLORS.dim, useColor)}`);
+      lines.push(`         ${colorize("> " + sanitizeTerminal(f.snippet), COLORS.dim, useColor)}`);
     }
-    lines.push(`         ${colorize("Fix: " + f.suggestion, COLORS.dim, useColor)}`);
+    lines.push(`         ${colorize("Fix: " + sanitizeTerminal(f.suggestion), COLORS.dim, useColor)}`);
     lines.push("");
   }
 
@@ -76,7 +86,9 @@ export function formatHuman(result: ScanResult, useColor: boolean): string {
       )
     );
     for (const s of suppressions) {
-      lines.push(`      ${s.ruleId} at ${s.file}:${s.line} — reason: ${s.reason}`);
+      lines.push(
+        `      ${sanitizeTerminal(s.ruleId)} at ${sanitizeTerminal(s.file)}:${s.line} — reason: ${sanitizeTerminal(s.reason)}`
+      );
     }
     lines.push("");
   }
@@ -98,6 +110,16 @@ export function formatHuman(result: ScanResult, useColor: boolean): string {
     `${statusText}  ${summary.totalFindings} finding(s) across ${summary.filesScanned} file(s) ` +
       `(+${summary.addedLines}/-${summary.deletedLines}) [${counts}] (fail-on: ${failOn})${riskText}`
   );
+
+  if (passed && risk && (risk.level === "critical" || risk.level === "high")) {
+    lines.push(
+      colorize(
+        `WARN  Scan passed under fail-on="${failOn}", but overall risk is ${risk.level.toUpperCase()} (${risk.score}/${risk.maxScore}).`,
+        COLORS.yellow,
+        useColor
+      )
+    );
+  }
 
   return lines.join("\n");
 }

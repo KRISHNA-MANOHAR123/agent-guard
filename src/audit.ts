@@ -77,6 +77,28 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
+const CONTROL_CHARS_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g;
+
+function escapeMarkdownCell(value: string): string {
+  return value
+    .replace(CONTROL_CHARS_RE, "")
+    .replace(/\r\n|\r|\n/g, " ")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\|/g, "\\|");
+}
+
+function isProcessAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
 /**
  * Append-only, hash-chained audit event log with durable JSONL persistence.
  *
@@ -144,20 +166,28 @@ export class AuditLog {
     const deadline = Date.now() + timeoutMs;
     const sleepBuf = new Int32Array(new SharedArrayBuffer(4));
 
+    const lockToken = `${process.pid}:${Date.now()}:${crypto.randomUUID()}`;
     let fd: number | null = null;
     while (fd === null) {
       try {
         fd = fs.openSync(lockPath, "wx", 0o600);
-        fs.writeFileSync(fd, `${process.pid}\n${Date.now()}\n`, "utf8");
+        fs.writeFileSync(fd, `${lockToken}\n`, "utf8");
       } catch (err) {
         const code = (err as NodeJS.ErrnoException).code;
         if (code !== "EEXIST") throw err;
-        // Reclaim stale lock if older than 10s
+        // Reclaim stale lock only if older than 10s and owning PID is no longer alive
         try {
-          const stat = fs.statSync(lockPath);
+          const stat = fs.lstatSync(lockPath);
           if (Date.now() - stat.mtimeMs > 10_000) {
-            fs.unlinkSync(lockPath);
-            continue;
+            const existing = fs.readFileSync(lockPath, "utf8").trim();
+            const ownerPid = Number.parseInt(existing.split(":")[0] ?? "", 10);
+            if (!isProcessAlive(ownerPid)) {
+              const afterCheck = fs.readFileSync(lockPath, "utf8").trim();
+              if (afterCheck === existing) {
+                fs.unlinkSync(lockPath);
+                continue;
+              }
+            }
           }
         } catch {
           continue;
@@ -178,7 +208,10 @@ export class AuditLog {
         // ignore close error
       }
       try {
-        fs.unlinkSync(lockPath);
+        const current = fs.readFileSync(lockPath, "utf8").trim();
+        if (current === lockToken) {
+          fs.unlinkSync(lockPath);
+        }
       } catch {
         // ignore unlink error
       }
@@ -341,7 +374,7 @@ export class AuditLog {
     ];
     for (const ev of this.events) {
       lines.push(
-        `| ${ev.timestamp} | ${ev.taskId} | ${ev.type} | ${ev.decision} | ${ev.reason.replace(/\|/g, "\\|")} |`
+        `| ${escapeMarkdownCell(ev.timestamp)} | ${escapeMarkdownCell(ev.taskId)} | ${escapeMarkdownCell(ev.type)} | ${escapeMarkdownCell(ev.decision)} | ${escapeMarkdownCell(ev.reason)} |`
       );
     }
     return lines.join("\n") + "\n";

@@ -45,7 +45,8 @@ export const MCP_TOOLS = [
   },
   {
     name: "authorize_command",
-    description: "Evaluate a proposed agent tool/command operation before execution (ALLOW / DENY / REQUIRE_APPROVAL).",
+    description:
+      "Evaluate a proposed agent tool/command operation before execution (ALLOW / DENY / REQUIRE_APPROVAL). Callers cannot self-approve via MCP.",
     inputSchema: {
       type: "object",
       properties: {
@@ -54,7 +55,6 @@ export const MCP_TOOLS = [
         command: { type: "string" },
         targetPath: { type: "string" },
         taskId: { type: "string" },
-        humanApproved: { type: "boolean" },
       },
       required: ["tool", "operation", "taskId"],
     },
@@ -135,7 +135,13 @@ export function handleMcpRequest(req: JsonRpcRequest): JsonRpcResponse {
           return { jsonrpc: "2.0", id, result: wrapText(res) };
         }
         case "authorize_command": {
-          const res = authorizeOperation(args as unknown as AuthRequest);
+          // Never trust humanApproved from an untrusted MCP caller (the agent being guarded).
+          // Out-of-band human approval must come from outside this RPC channel.
+          const sanitizedReq: AuthRequest = {
+            ...(args as unknown as AuthRequest),
+            humanApproved: false,
+          };
+          const res = authorizeOperation(sanitizedReq);
           return { jsonrpc: "2.0", id, result: wrapText(res) };
         }
         case "inspect_scope": {

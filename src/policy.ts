@@ -59,6 +59,11 @@ const VALID_CATEGORIES = new Set([
   "scope",
 ]);
 
+const MAX_CUSTOM_RULE_PATTERN_LENGTH = 256;
+// Conservative heuristic to reject nested quantifiers that can trigger ReDoS
+// (e.g. `(a+)+`, `(a*)*`, `(.+)+`, `(?:[a-z]+)+`).
+const REDOS_NESTED_QUANTIFIER_RE = /\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d+,)/;
+
 export const POLICY_PROFILES: Record<"strict" | "balanced" | "minimal", Partial<PolicyV1>> = {
   strict: {
     enforcement: {
@@ -194,6 +199,14 @@ export function validatePolicy(input: unknown): PolicyValidationResult {
         }
         if (typeof r.pattern !== "string" || !r.pattern.trim()) {
           errors.push(`customRule "${String(r.id)}" pattern must be a non-empty string.`);
+        } else if (r.pattern.length > MAX_CUSTOM_RULE_PATTERN_LENGTH) {
+          errors.push(
+            `customRule "${String(r.id)}" pattern exceeds maximum length of ${MAX_CUSTOM_RULE_PATTERN_LENGTH} characters.`
+          );
+        } else if (REDOS_NESTED_QUANTIFIER_RE.test(r.pattern)) {
+          errors.push(
+            `customRule "${String(r.id)}" pattern contains nested quantifiers (potential ReDoS).`
+          );
         } else {
           try {
             // Validate regex compiles safely (no execution of arbitrary JS code)

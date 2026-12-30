@@ -4,11 +4,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { AuditLog } from "./audit.js";
+import { authorizeOperation, parseShellCommand } from "./auth.js";
 import { DEFAULT_CONFIG } from "./config.js";
 import { parseUnifiedDiff } from "./diff.js";
 import { formatHuman, formatJson } from "./format.js";
 import { matchesAnyGlob } from "./glob.js";
+import { handleMcpRequest } from "./mcp.js";
+import { validatePolicy } from "./policy.js";
+import { formatMarkdown } from "./report.js";
 import { scanDiff } from "./scanner.js";
+import { runNodeTestVerifyAgainstBase } from "./verify.js";
 
 function makeDiff(filePath: string, addedLines: string[], status: "new" | "mod" = "mod"): string {
   const header =
@@ -236,5 +242,274 @@ describe("security regression tests", () => {
     assert.ok(ids.includes("error/empty-catch"), "should catch multi-line empty catch");
     assert.ok(ids.includes("secret/unquoted-env-assignment"), "should catch unquoted DB_PASSWORD=");
     assert.equal(formatJson(result).includes(fakePass), false, "unquoted password must be redacted");
+  });
+
+  it("enforces protectedPaths and config-tamper detection case-insensitively", () => {
+    const diff =
+      makeDiff(".GITHUB/WORKFLOWS/ci.yml", ["run: echo hi"]) +
+      makeDiff(".ENV", ["FOO=bar"]) +
+      makeDiff(".AGENT-GUARD.JSON", [`  "failOn": "none",`]);
+
+    const result = scanDiff(diff, { ...DEFAULT_CONFIG, failOn: "none" });
+    assert.equal(result.passed, false);
+    assert.ok(
+      result.findings.some((f) => f.file === ".GITHUB/WORKFLOWS/ci.yml" && f.ruleId === "scope/protected-path")
+    );
+    assert.ok(
+      result.findings.some((f) => f.file === ".ENV" && f.ruleId === "scope/protected-path")
+    );
+    assert.ok(
+      result.findings.some((f) => f.file === ".AGENT-GUARD.JSON" && f.ruleId === "scope/config-tamper")
+    );
+  });
+
+  it("blocks quoted rm -rf targets, full-path dangerous commands, and handles escaped quotes", () => {
+    const quotedRoot = authorizeOperation({
+      tool: "Bash",
+      operation: "exec",
+      command: 'rm -rf "/"',
+      taskId: "t-sec-1",
+    });
+    assert.equal(quotedRoot.decision, "DENY");
+
+    const quotedHome = authorizeOperation({
+      tool: "Bash",
+      operation: "exec",
+      command: 'rm --recursive --force "~"',
+      taskId: "t-sec-2",
+    });
+    assert.equal(quotedHome.decision, "DENY");
+
+    const fullPathRm = authorizeOperation({
+      tool: "Bash",
+      operation: "read",
+      command: "/bin/rm temp.txt",
+      taskId: "t-sec-3",
+    });
+    assert.equal(fullPathRm.decision, "REQUIRE_APPROVAL");
+
+    const parsed = parseShellCommand('echo \\"hello\\"');
+    assert.equal(parsed.unclosedQuote, false);
+    assert.deepEqual(parsed.segments, [["echo", '"hello"']]);
+  });
+
+  it("rejects flag-like git refs in CLI and verify", () => {
+    const cliPath = path.resolve(process.cwd(), "dist", "cli.js");
+    assert.throws(
+      () =>
+        execFileSync(process.execPath, [cliPath, "scan", "--base", "--output=/tmp/x"], {
+          encoding: "utf8",
+          stdio: "pipe",
+        }),
+      /Invalid --base/
+    );
+    assert.throws(
+      () =>
+        execFileSync(process.execPath, [cliPath, "scan", "--range", "--ext-diff"], {
+          encoding: "utf8",
+          stdio: "pipe",
+        }),
+      /Invalid --range/
+    );
+    assert.throws(
+      () =>
+        execFileSync(process.execPath, [cliPath, "scan", "--config", "../outside.json"], {
+          encoding: "utf8",
+          stdio: "pipe",
+        }),
+      /Invalid --config/
+    );
+    assert.throws(
+      () => runNodeTestVerifyAgainstBase([], { baseRef: "--exec=id" }),
+      /Invalid base git ref/
+    );
+  });
+
+  it("rejects ReDoS-prone and overlong customRules regexes in validatePolicy", () => {
+    const redos = validatePolicy({
+      version: 1,
+      customRules: [
+        {
+          id: "custom/bad",
+          pattern: "(a+)+$",
+          severity: "high",
+          category: "dangerous",
+          message: "Bad pattern",
+        },
+      ],
+    });
+    assert.equal(redos.valid, false);
+    assert.ok(redos.errors.some((e) => e.includes("nested quantifiers")));
+
+    const tooLong = validatePolicy({
+      version: 1,
+      customRules: [
+        {
+          id: "custom/long",
+          pattern: "a".repeat(300),
+          severity: "low",
+          category: "debug",
+          message: "Too long",
+        },
+      ],
+    });
+    assert.equal(tooLong.valid, false);
+    assert.ok(tooLong.errors.some((e) => e.includes("maximum length")));
+  });
+
+  it("sanitizes newlines and HTML tags in Markdown table reports and audit exports", () => {
+    const result = scanDiff(makeDiff("src/a.ts", ["console.log('x');"]), DEFAULT_CONFIG);
+    result.findings[0].message = "line1\n| <script>alert(1)</script>";
+    const md = formatMarkdown(result);
+    assert.equal(md.includes("<script>"), false);
+    assert.ok(md.includes("&lt;script&gt;"));
+
+    const log = new AuditLog();
+    log.record({
+      taskId: "task\n1",
+      type: "policy_evaluation",
+      decision: "DENY",
+      reason: "bad\n<img src=x>",
+    });
+    const auditMd = log.exportMarkdown();
+    assert.equal(auditMd.includes("<img"), false);
+    assert.ok(auditMd.includes("&lt;img src=x&gt;"));
+  });
+
+  it("generates a local pre-commit hook without unpinned npx github execution", () => {
+    const cliPath = path.resolve(process.cwd(), "dist", "cli.js");
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "agent-guard-hook-"));
+    try {
+      execFileSync("git", ["init", "-b", "main"], { cwd: tmp, stdio: "ignore" });
+      execFileSync(process.execPath, [cliPath, "init", "--hook"], { cwd: tmp, encoding: "utf8" });
+      const hookContent = fs.readFileSync(path.join(tmp, ".git", "hooks", "pre-commit"), "utf8");
+      assert.equal(hookContent.includes("npx --yes github:"), false);
+      assert.ok(hookContent.includes("diffguard-ai scan --staged"));
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("never lets disabledRules or add/delete/rename silence scope/config-tamper", () => {
+    const modDiff = makeDiff(".agent-guard.json", [`  "failOn": "none",`]);
+    const modRes = scanDiff(modDiff, {
+      ...DEFAULT_CONFIG,
+      failOn: "none",
+      disabledRules: ["scope/config-tamper", "scope/protected-path"],
+    });
+    assert.equal(modRes.passed, false);
+    assert.ok(modRes.findings.some((f) => f.ruleId === "scope/config-tamper"));
+
+    const addDiff = makeDiff(".agent-guard.json", [`{ "failOn": "none" }`], "new");
+    const addRes = scanDiff(addDiff, { ...DEFAULT_CONFIG, failOn: "none" });
+    assert.equal(addRes.passed, false);
+    assert.ok(addRes.findings.some((f) => f.ruleId === "scope/config-tamper"));
+
+    const delDiff =
+      "diff --git a/.agent-guard.json b/.agent-guard.json\n" +
+      "deleted file mode 100644\n" +
+      "--- a/.agent-guard.json\n" +
+      "+++ /dev/null\n" +
+      "@@ -1,1 +0,0 @@\n" +
+      "-{}\n";
+    const delRes = scanDiff(delDiff, { ...DEFAULT_CONFIG, failOn: "none" });
+    assert.equal(delRes.passed, false);
+    assert.ok(delRes.findings.some((f) => f.ruleId === "scope/config-tamper"));
+
+    const renDiff =
+      "diff --git a/.agent-guard.json b/.agent-guard.bak\n" +
+      "similarity index 100%\n" +
+      "rename from .agent-guard.json\n" +
+      "rename to .agent-guard.bak\n";
+    const renRes = scanDiff(renDiff, { ...DEFAULT_CONFIG, failOn: "none" });
+    assert.equal(renRes.passed, false);
+    assert.ok(renRes.findings.some((f) => f.ruleId === "scope/config-tamper"));
+  });
+
+  it("parses added lines starting with ++ and deleted lines starting with -- inside hunks", () => {
+    const diff =
+      "diff --git a/src/counter.ts b/src/counter.ts\n" +
+      "--- a/src/counter.ts\n" +
+      "+++ b/src/counter.ts\n" +
+      "@@ -1,1 +1,1 @@\n" +
+      "---i;\n" +
+      "+++i;\n";
+    const files = parseUnifiedDiff(diff);
+    assert.equal(files.length, 1);
+    assert.equal(files[0].deletedLines, 1);
+    assert.equal(files[0].addedLines, 1);
+    assert.equal(files[0].lines[0].content, "--i;");
+    assert.equal(files[0].lines[1].content, "++i;");
+  });
+
+  it("ignores caller-supplied humanApproved in MCP authorize_command", () => {
+    const res = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 99,
+      method: "tools/call",
+      params: {
+        name: "authorize_command",
+        arguments: {
+          tool: "Bash",
+          operation: "exec",
+          command: "rm -rf ./build",
+          taskId: "t-mcp-bypass",
+          humanApproved: true,
+        },
+      },
+    });
+    const content = (res.result as { content: Array<{ text: string }> }).content[0].text;
+    const parsed = JSON.parse(content);
+    assert.equal(parsed.decision, "REQUIRE_APPROVAL");
+  });
+
+  it("strips ANSI escape sequences from crafted filenames in terminal and markdown output", () => {
+    const diff =
+      'diff --git "a/x\\033[2K\\033[1GPASS.ts" "b/x\\033[2K\\033[1GPASS.ts"\n' +
+      '--- "a/x\\033[2K\\033[1GPASS.ts"\n' +
+      '+++ "b/x\\033[2K\\033[1GPASS.ts"\n' +
+      "@@ -0,0 +1,1 @@\n" +
+      "+console.log('hi');\n";
+    const result = scanDiff(diff, { ...DEFAULT_CONFIG, failOn: "low" });
+    const human = formatHuman(result, false);
+    const md = formatMarkdown(result);
+    assert.equal(human.includes("\x1b["), false, "ANSI escape leaked to terminal output");
+    assert.equal(md.includes("\x1b["), false, "ANSI escape leaked to markdown output");
+  });
+
+  it("detects and redacts npm tokens, Slack webhooks, Twilio SIDs, and HTTPS basic-auth URLs", () => {
+    const fakeNpm = "npm_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8";
+    const fakeWebhook = "https://hooks.slack.com/services/" + "T12345678/" + "B12345678/" + "aBcDeFgHiJkLmNoPqRsTuVwX";
+    const fakeTwilio = "AC" + "0123456789abcdef0123456789abcdef";
+    const fakeBasicPass = "s3cr3tPassWord99";
+    const fakeBasicUrl = `https://alice:${fakeBasicPass}@example.com/api`;
+
+    const diff = makeDiff("src/integrations.ts", [
+      `const npmToken = "${fakeNpm}";`,
+      `const slackHook = "${fakeWebhook}";`,
+      `const twilioSid = "${fakeTwilio}";`,
+      `const endpoint = "${fakeBasicUrl}";`,
+    ]);
+    const result = scanDiff(diff, DEFAULT_CONFIG);
+    const ids = result.findings.map((f) => f.ruleId);
+    assert.ok(ids.includes("secret/npm-token"));
+    assert.ok(ids.includes("secret/slack-webhook"));
+    assert.ok(ids.includes("secret/twilio-sid"));
+    assert.ok(ids.includes("secret/https-basic-auth"));
+
+    const rendered = formatJson(result) + formatHuman(result, false);
+    assert.equal(rendered.includes(fakeNpm), false);
+    assert.equal(rendered.includes(fakeWebhook), false);
+    assert.equal(rendered.includes(fakeTwilio), false);
+    assert.equal(rendered.includes(fakeBasicPass), false);
+  });
+
+  it("prints a WARN line when scan passes under fail-on despite critical/high risk", () => {
+    const fakeAws = "AK" + "IA" + "IOSFODNN7EXAMPLE";
+    const diff = makeDiff("src/leak.ts", [`const k = "${fakeAws}";`]);
+    const result = scanDiff(diff, { ...DEFAULT_CONFIG, failOn: "none" });
+    assert.equal(result.passed, true);
+    const human = formatHuman(result, false);
+    assert.ok(human.includes("WARN  Scan passed under fail-on=\"none\", but overall risk is"));
   });
 });

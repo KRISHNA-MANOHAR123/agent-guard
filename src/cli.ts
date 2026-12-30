@@ -54,7 +54,7 @@ interface CliOptions {
 
 function printHelp(): void {
   const text = `
-agent-guard v${VERSION}
+diffguard-ai (Agent Guard) v${VERSION}
 The Safety and Authorization Layer for AI Coding Agents.
 "Trust the changes. Not just the agent."
 

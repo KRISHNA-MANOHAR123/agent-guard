@@ -1,4 +1,6 @@
-# Agent Guard
+# DiffGuard (`diffguard-ai`)
+
+*(Formerly `agent-guard-cli` — keeps the `agent-guard` CLI alias and `.agent-guard.json` config for backward compatibility.)*
 
 **The Safety and Authorization Layer for AI Coding Agents.**  
 *Trust the changes. Not just the agent.*
@@ -7,10 +9,16 @@ Agent Guard is a zero-runtime-dependency TypeScript CLI, library, and GitHub Act
 
 > **Important package-name notice:** Do **not** run bare `npx agent-guard` — that npm name belongs to an unrelated project. Use `npx github:KRISHNA-MANOHAR123/agent-guard` until a unique npm package name is published.
 
-## Quick Start
+## Quick Start (Short & Easy Commands)
 
 ```sh
-# Scan your current working tree (includes untracked files)
+# Short command after global install / npm link:
+dg                  # scan working tree + untracked files
+dg --staged         # scan staged changes only
+dg init --hook      # create config + git pre-commit hook
+dg verify           # run node --test and check test count
+
+# Or run directly via GitHub without installing:
 npx github:KRISHNA-MANOHAR123/agent-guard scan
 
 # Scan staged changes only

@@ -28,6 +28,7 @@
   "type": "module",
   "bin": {
     "diffguard-ai": "./dist/cli.js",
+    "dg": "./dist/cli.js",
     "agent-guard": "./dist/cli.js"
   },
   "exports": {

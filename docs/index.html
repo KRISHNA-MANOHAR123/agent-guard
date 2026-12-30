@@ -72,7 +72,7 @@
       --danger: #FF5A5F;
       --warn: #FFC247;
       --text: #F6F7F4;
-      --muted: #98A0A6;
+      --muted: #B4BCC4;
       --font-display: 'Syne', system-ui, sans-serif;
       --font-body: 'Inter', system-ui, sans-serif;
       --font-mono: 'JetBrains Mono', ui-monospace, monospace;
@@ -277,7 +277,7 @@
       font-weight: 800; letter-spacing: -0.032em; line-height: 1.02;
       margin-bottom: 1rem; max-width: 18ch;
     }
-    .section-lead { color: #A6B0B7; max-width: 58ch; margin-bottom: 2.6rem; font-size: 1.03rem; }
+    .section-lead { color: #C2CAD0; max-width: 58ch; margin-bottom: 2.6rem; font-size: 1.04rem; text-shadow: 0 2px 16px rgba(0,0,0,0.7); }
 
     /* Cards with 3D perspective tilt */
     .cards-grid {
@@ -287,8 +287,8 @@
     @media (min-width: 1200px) { .cards-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
     .card {
       position: relative; overflow: hidden;
-      background: linear-gradient(160deg, rgba(20,24,30,0.78), rgba(10,12,15,0.82));
-      border: 1px solid var(--border); border-radius: 20px; padding: 1.75rem;
+      background: linear-gradient(160deg, rgba(12,15,20,0.92), rgba(7,9,13,0.94));
+      border: 1px solid rgba(255,255,255,0.11); border-radius: 20px; padding: 1.75rem;
       backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
       transform-style: preserve-3d;
       transition: transform 0.2s ease, border-color 0.25s ease, box-shadow 0.25s ease;
@@ -436,14 +436,13 @@
         <span class="eyebrow-pill">v0.1.0 &bull; MIT &bull; Zero Deps</span>
         <span>AI Agent Security Layer</span>
       </div>
-      <h1 class="hero-stagger">Guard every <span class="grad">AI diff</span> before main.</h1>
+      <h1 class="hero-stagger">Stop AI from <span class="grad">breaking</span> your code.</h1>
       <p class="hero-sub hero-stagger">
-        A sub-second CLI, GitHub Action, and native plugin for <strong>Claude Code</strong>, <strong>Gemini CLI</strong>, and <strong>Codex</strong>.
-        Stop leaked secrets, silently skipped tests, destructive commands, and scope drift before they ship.
+        Checks your AI agent's changes before you commit. Catches leaked passwords, skipped tests, dangerous commands, and edits to files it should not touch.
       </p>
       <div class="cta-row hero-stagger">
         <a class="btn btn-primary" href="https://github.com/KRISHNA-MANOHAR123/agent-guard" target="_blank" rel="noopener noreferrer">★ Star on GitHub</a>
-        <a class="btn btn-ghost" href="#demo">Interactive Demo</a>
+        <a class="btn btn-ghost" href="#demo">See Example</a>
       </div>
       <div class="install-bar hero-stagger">
         <span class="prompt">$</span>
@@ -486,31 +485,31 @@
 
   <main class="container">
     <section id="checks" class="block">
-      <div class="section-eyebrow reveal">01 &bull; Threat Matrix</div>
-      <h2 class="reveal">Built for autonomous speed.</h2>
+      <div class="section-eyebrow reveal">01 &bull; What It Protects</div>
+      <h2 class="reveal">4 simple checks before every commit.</h2>
       <p class="section-lead reveal">
-        Every diff is inspected across secret leaks, test integrity, destructive operations, and file scope—with raw credentials masked before output.
+        Run one command. It reads what your AI changed, hides any secrets it finds, and tells you clearly what to fix.
       </p>
       <div class="cards-grid">
         <article class="card reveal">
-          <span class="card-badge">Critical &bull; Redacted</span>
-          <h3>Secret Leak Shield</h3>
-          <p>Flags OpenAI, Anthropic, GitHub, AWS, Stripe, Slack, Google keys, private keys, and JWTs—always masked in terminal and JSON output.</p>
+          <span class="card-badge">Step 1 &bull; Secrets</span>
+          <h3>No Leaked Keys</h3>
+          <p>Finds API keys, passwords, database links, and private keys in both code and tests—and hides the secret values in output.</p>
         </article>
         <article class="card reveal">
-          <span class="card-badge">High &bull; 4 Languages</span>
-          <h3>Test-Integrity Guard</h3>
-          <p>Catches newly added <code>test.skip</code>, <code>t.Skip</code>, <code>@pytest.mark.skip</code>, and <code>#[ignore]</code> before agents silently hide failures.</p>
+          <span class="card-badge">Step 2 &bull; Tests</span>
+          <h3>No Hidden Failures</h3>
+          <p>Catches skipped tests (<code>test.skip</code>, <code>t.Skip</code>), deleted test files, removed checks, and silenced errors.</p>
         </article>
         <article class="card reveal">
-          <span class="card-badge">Critical / High</span>
-          <h3>Destructive Ops Blocker</h3>
-          <p>Blocks <code>rm -rf /</code>, <code>git push --force</code>, <code>DROP TABLE</code>, <code>eval()</code>, <code>chmod 777</code>, and interpolated shell execution.</p>
+          <span class="card-badge">Step 3 &bull; Safety</span>
+          <h3>No Risky Commands</h3>
+          <p>Flags destructive commands like <code>rm -rf /</code>, <code>git push --force</code>, <code>DROP TABLE</code>, and <code>eval()</code>.</p>
         </article>
         <article class="card reveal">
-          <span class="card-badge">Scope &amp; Hygiene</span>
-          <h3>Scope Drift &amp; Bloat</h3>
-          <p>Restricts edits with <code>--allow</code> globs, guards CI workflows and lockfiles, and catches empty <code>catch {}</code> blocks and debug logs.</p>
+          <span class="card-badge">Step 4 &bull; Control</span>
+          <h3>Stay on Task</h3>
+          <p>Stops edits to protected files like <code>.github/workflows</code> and <code>.agent-guard.json</code> unless you allow them.</p>
         </article>
       </div>
     </section>
@@ -907,21 +906,34 @@
     const glassOrb = new THREE.Mesh(glassGeo, glassMat);
     orbGroup.add(glassOrb);
 
-    // 4. Machined metallic gyro rings around the sphere
-    const ringA = new THREE.Mesh(new THREE.TorusGeometry(1.98, 0.022, 24, 160), metalMat);
+    // 4. Machined metallic gyro rings around the sphere + orbiting satellite node
+    const ringA = new THREE.Mesh(new THREE.TorusGeometry(1.98, 0.026, 24, 160), metalMat);
     ringA.rotation.x = Math.PI * 0.41;
     orbGroup.add(ringA);
 
     const ringAAccent = new THREE.Mesh(
-      new THREE.TorusGeometry(2.01, 0.008, 16, 160),
-      new THREE.MeshBasicMaterial({ color: 0xC8FF00, transparent: true, opacity: 0.72 })
+      new THREE.TorusGeometry(2.01, 0.011, 16, 160),
+      new THREE.MeshBasicMaterial({ color: 0xC8FF00, transparent: true, opacity: 0.9 })
     );
     ringAAccent.rotation.x = Math.PI * 0.41;
     orbGroup.add(ringAAccent);
 
-    const ringB = new THREE.Mesh(new THREE.TorusGeometry(2.34, 0.014, 20, 160), metalMat);
+    const ringB = new THREE.Mesh(new THREE.TorusGeometry(2.38, 0.018, 20, 160), metalMat);
     ringB.rotation.set(Math.PI * 0.56, 0.48, 0);
     orbGroup.add(ringB);
+
+    const ringBAccent = new THREE.Mesh(
+      new THREE.TorusGeometry(2.4, 0.008, 12, 160),
+      new THREE.MeshBasicMaterial({ color: 0x00F5A0, transparent: true, opacity: 0.65 })
+    );
+    ringBAccent.rotation.set(Math.PI * 0.56, 0.48, 0);
+    orbGroup.add(ringBAccent);
+
+    const satNode = new THREE.Mesh(
+      new THREE.SphereGeometry(0.065, 24, 24),
+      new THREE.MeshBasicMaterial({ color: 0xC8FF00 })
+    );
+    orbGroup.add(satNode);
 
     // 5. Crisp floating telemetry particles
     const count = 520;
@@ -975,20 +987,25 @@
       const w = window.innerWidth;
       const baseX = w < 720 ? 0 : w < 1180 ? 1.85 : 2.38;
       orbGroup.position.x = baseX - scrollProg * (w < 720 ? 0 : 2.75);
-      orbGroup.position.y = Math.sin(t * 0.72) * 0.14 - scrollProg * 0.25;
-      orbGroup.rotation.y = t * 0.14 + mouse.x * 0.34 + scrollProg * 1.4;
-      orbGroup.rotation.x = mouse.y * 0.22 + scrollProg * 0.6;
+      orbGroup.position.y = Math.sin(t * 0.85) * 0.22 - scrollProg * 0.25;
+      orbGroup.rotation.y = t * 0.28 + mouse.x * 0.42 + scrollProg * 1.8;
+      orbGroup.rotation.x = Math.sin(t * 0.32) * 0.14 + mouse.y * 0.28 + scrollProg * 0.75;
 
-      innerCore.rotation.y = -t * 0.35;
-      cageMesh.rotation.y = -t * 0.18;
-      cageMesh.rotation.x = t * 0.08;
-      ringA.rotation.z = t * 0.24;
-      ringAAccent.rotation.z = t * 0.24;
-      ringB.rotation.z = -t * 0.18;
-      particles.rotation.y = t * 0.032;
+      innerCore.rotation.y = -t * 0.58;
+      innerCore.rotation.z = t * 0.24;
+      cageMesh.rotation.y = -t * 0.32;
+      cageMesh.rotation.x = t * 0.18;
+      ringA.rotation.z = t * 0.48;
+      ringAAccent.rotation.z = t * 0.48;
+      ringB.rotation.z = -t * 0.34;
+      ringB.rotation.y = Math.sin(t * 0.45) * 0.22;
+      ringBAccent.rotation.z = -t * 0.34;
+      ringBAccent.rotation.y = Math.sin(t * 0.45) * 0.22;
+      satNode.position.set(Math.cos(t * 0.95) * 2.38, Math.sin(t * 0.95) * 0.85, Math.sin(t * 0.95) * 2.1);
+      particles.rotation.y = t * 0.06;
 
-      rimLime.position.x = Math.cos(t * 0.5) * 4.5;
-      rimMint.position.y = Math.sin(t * 0.4) * 3.8;
+      rimLime.position.x = Math.cos(t * 0.65) * 4.8;
+      rimMint.position.y = Math.sin(t * 0.55) * 4.0;
 
       renderer.render(scene, camera);
     }

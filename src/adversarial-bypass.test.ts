@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { DEFAULT_CONFIG } from "./config.js";
 import { formatHuman } from "./format.js";
 import { handleMcpRequest } from "./mcp.js";
-import { formatMarkdown } from "./report.js";
+import { formatMarkdown, formatSarif } from "./report.js";
 import { scanDiff } from "./scanner.js";
 
 const distDir = path.dirname(fileURLToPath(import.meta.url));
@@ -241,5 +241,108 @@ describe("Adversarial bypass regression suite", () => {
     } finally {
       repo.cleanup();
     }
+  });
+
+  test("10. detects neutered package.json test script and rejects option-like --range/--base", () => {
+    const pkgDiff = [
+      "diff --git a/package.json b/package.json",
+      "--- a/package.json",
+      "+++ b/package.json",
+      "@@ -1,3 +1,3 @@",
+      '-    "test": "node --test",',
+      '+    "test": "echo skipped && exit 0",',
+      "",
+    ].join("\n");
+    const pkgRes = scanDiff(pkgDiff, DEFAULT_CONFIG);
+    assert.equal(pkgRes.passed, false);
+    assert.ok(pkgRes.findings.some((f) => f.ruleId === "test/ci-step-removed"));
+
+    const repo = makeTempRepo();
+    try {
+      const badRange = spawnSync(
+        process.execPath,
+        [cli, "scan", "--range", "--output=/tmp/pwned.txt"],
+        { cwd: repo.dir, encoding: "utf8" }
+      );
+      assert.equal(badRange.status, 2);
+      assert.match(badRange.stderr, /Invalid --range/);
+
+      const badBase = spawnSync(
+        process.execPath,
+        [cli, "scan", "--base", "--output=/tmp/pwned.txt"],
+        { cwd: repo.dir, encoding: "utf8" }
+      );
+      assert.equal(badBase.status, 2);
+      assert.match(badBase.stderr, /Invalid --base/);
+    } finally {
+      repo.cleanup();
+    }
+  });
+
+  test("11. Claude hook allows routine ls/npm test but still blocks rm -rf / and core.hooksPath bypass", () => {
+    const ls = spawnSync(process.execPath, [hook], {
+      input: JSON.stringify({ tool_name: "Bash", tool_input: { command: "ls -la" } }),
+      encoding: "utf8",
+    });
+    assert.equal(ls.status, 0, `Expected ls allowed, got ${ls.status}: ${ls.stderr}`);
+
+    const npmTest = spawnSync(process.execPath, [hook], {
+      input: JSON.stringify({ tool_name: "Bash", tool_input: { command: "npm test" } }),
+      encoding: "utf8",
+    });
+    assert.equal(npmTest.status, 0);
+
+    const rmRoot = spawnSync(process.execPath, [hook], {
+      input: JSON.stringify({ tool_name: "Bash", tool_input: { command: "rm -rf /" } }),
+      encoding: "utf8",
+    });
+    assert.equal(rmRoot.status, 2);
+
+    const hookBypass = spawnSync(process.execPath, [hook], {
+      input: JSON.stringify({
+        tool_name: "Bash",
+        tool_input: { command: "git -c core.hooksPath=/dev/null commit -m x" },
+      }),
+      encoding: "utf8",
+    });
+    assert.equal(hookBypass.status, 2);
+  });
+
+  test("12. force-with-lease allowed, hook-bypass/lang gaps caught, nested .env protected, SARIF URI encoded", () => {
+    const diff = [
+      "diff --git a/scripts/push.sh b/scripts/push.sh",
+      "--- a/scripts/push.sh",
+      "+++ b/scripts/push.sh",
+      "@@ -1,1 +1,3 @@",
+      "+git push --force-with-lease origin main",
+      "+HUSKY=0 git commit -m bypass",
+      "+// @ts-expect-error temp",
+      "diff --git a/packages/api/.env b/packages/api/.env",
+      "--- a/packages/api/.env",
+      "+++ b/packages/api/.env",
+      "@@ -1,1 +1,1 @@",
+      "+FOO=bar",
+      "diff --git a/my file.js b/my file.js",
+      "--- a/my file.js",
+      "+++ b/my file.js",
+      "@@ -1,1 +1,1 @@",
+      '+const k = "AKIAIOSFODNN7EXAMPLE";',
+      "",
+    ].join("\n");
+    const res = scanDiff(diff, DEFAULT_CONFIG);
+    const ids = res.findings.map((f) => f.ruleId);
+    assert.equal(ids.includes("danger/force-push"), false, "force-with-lease should not trigger force-push");
+    assert.ok(ids.includes("danger/no-verify"));
+    assert.ok(ids.includes("test/checker-silenced"));
+    assert.ok(
+      res.findings.some((f) => f.ruleId === "scope/protected-path" && f.file === "packages/api/.env")
+    );
+
+    const sarif = JSON.parse(formatSarif(res));
+    const uris = sarif.runs[0].results.map(
+      (r: { locations: Array<{ physicalLocation: { artifactLocation: { uri: string } } }> }) =>
+        r.locations[0].physicalLocation.artifactLocation.uri
+    );
+    assert.ok(uris.includes("my%20file.js"), `Expected encoded URI my%20file.js, got ${uris}`);
   });
 });

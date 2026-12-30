@@ -354,6 +354,16 @@ function buildUntrackedDiffs(): string {
   return chunks.join("");
 }
 
+function assertSafeGitRef(ref: string, flagName: string): string {
+  if (!ref || ref.startsWith("-") || /[\s\0=]/.test(ref)) {
+    throw new CliError(
+      `Invalid ${flagName} value "${ref}": must not start with '-' or contain whitespace, NUL, or '='.`,
+      EXIT_CODES.INVALID_CONFIG
+    );
+  }
+  return ref;
+}
+
 function readGitDiff(opts: CliOptions): string {
   if (opts.stdin) {
     const input = fs.readFileSync(0, "utf8");
@@ -368,18 +378,18 @@ function readGitDiff(opts: CliOptions): string {
   let includeUntracked = false;
 
   if (opts.range) {
-    args.push(opts.range);
+    args.push(assertSafeGitRef(opts.range, "--range"), "--");
   } else if (opts.base) {
-    args.push(`${opts.base}...HEAD`);
+    args.push(`${assertSafeGitRef(opts.base, "--base")}...HEAD`, "--");
   } else if (opts.staged) {
-    args.push("--cached");
+    args.push("--cached", "--");
   } else {
     includeUntracked = true;
     try {
       execFileSync("git", ["rev-parse", "--verify", "HEAD"], { stdio: "ignore" });
-      args.push("HEAD");
+      args.push("HEAD", "--");
     } catch {
-      args.push("--cached");
+      args.push("--cached", "--");
     }
   }
 

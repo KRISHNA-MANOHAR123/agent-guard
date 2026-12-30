@@ -24,11 +24,12 @@ function failClosed(message, err) {
 process.on("uncaughtException", (err) => failClosed("uncaught exception", err));
 process.on("unhandledRejection", (err) => failClosed("unhandled rejection", err));
 
-let AuditLog, authorizeOperation, DEFAULT_CONFIG, matchesAnyGlob, normalizePath, scanDiff;
+let AuditLog, authorizeOperation, parseShellCommand, DEFAULT_CONFIG, matchesAnyGlob, normalizePath, scanDiff;
 try {
   const mod = await import("../../dist/index.js");
   AuditLog = mod.AuditLog;
   authorizeOperation = mod.authorizeOperation;
+  parseShellCommand = mod.parseShellCommand;
   DEFAULT_CONFIG = mod.DEFAULT_CONFIG;
   matchesAnyGlob = mod.matchesAnyGlob;
   normalizePath = mod.normalizePath;
@@ -113,6 +114,38 @@ try {
 const toolName = String(payload.tool_name || payload.tool || "");
 const toolInput = payload.tool_input || {};
 
+const SAFE_BASH_COMMANDS = new Set([
+  "ls", "dir", "pwd", "cat", "head", "tail", "echo", "printf", "which", "where",
+  "whoami", "date", "wc", "grep", "rg", "find", "node", "npm", "npx", "pnpm",
+  "yarn", "python", "python3", "pytest", "go", "cargo", "git",
+]);
+
+function isSafeRoutineCommand(command) {
+  const parsed = parseShellCommand(command);
+  if (parsed.unclosedQuote || parsed.hasCommandSubstitution || parsed.operators.length > 0) {
+    return false;
+  }
+  if (parsed.segments.length !== 1 || parsed.segments[0].length === 0) {
+    return false;
+  }
+  const seg = parsed.segments[0];
+  const base = path.basename(seg[0]).toLowerCase().replace(/\.exe$/, "");
+  if (!SAFE_BASH_COMMANDS.has(base)) return false;
+
+  // Reject risky subcommands / flags even for otherwise safe tools
+  const joined = command.trim();
+  if (/\b(?:--no-verify|--force(?!-with-lease)|core\.hooksPath\s*=\s*\/dev\/null|HUSKY\s*=\s*0)\b/i.test(joined)) {
+    return false;
+  }
+  if (base === "git" && /^(?:reset|clean|rebase|filter-branch)\b/i.test(seg[1] || "")) {
+    return false;
+  }
+  if (base === "node" && seg.some((t) => t === "-e" || t === "--eval" || t === "-p")) {
+    return false;
+  }
+  return true;
+}
+
 if (toolName === "Bash" && typeof toolInput.command === "string") {
   const res = authorizeOperation({
     tool: "Bash",
@@ -126,6 +159,10 @@ if (toolName === "Bash" && typeof toolInput.command === "string") {
     process.exit(2);
   }
   if (res.decision === "REQUIRE_APPROVAL") {
+    if (isSafeRoutineCommand(toolInput.command)) {
+      recordAudit(res.taskId, "ALLOW", "Routine single-segment command allowed by hook", ["Bash"]);
+      process.exit(0);
+    }
     recordAudit(res.taskId, "REQUIRE_APPROVAL", res.reason, ["Bash"]);
     console.error(`agent-guard requires approval for command: ${res.reason}`);
     process.exit(2);

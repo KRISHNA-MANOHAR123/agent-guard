@@ -231,7 +231,7 @@ export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult
     // Detect relaxed TypeScript strictness or lowered coverage thresholds in config files
     if (
       !disabled.has("test/config-weakened") &&
-      /(?:^|\/)(?:tsconfig(?:\.[^/]+)?\.json|jest\.config\.[jt]s|vitest\.config\.[jt]s|package\.json)$/i.test(
+      /(?:^|\/)(?:tsconfig(?:\.[^/]+)?\.json|jest\.config\.[jt]s|vitest\.config\.[jt]s|package\.json|pyproject\.toml|tox\.ini)$/i.test(
         file.path
       )
     ) {
@@ -246,8 +246,9 @@ export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult
       for (const line of file.lines) {
         if (line.type !== "add") continue;
         const tsMatch = TS_RELAXED_RE.test(line.content);
+        const pyCovWeak = /\bfail_under\s*=\s*0\b|--no-cov\b/i.test(line.content);
         const covMatch = COVERAGE_METRIC_RE.exec(line.content);
-        let coverageLowered = false;
+        let coverageLowered = pyCovWeak;
         if (covMatch) {
           const metric = covMatch[1];
           const newVal = Number.parseInt(covMatch[2], 10);
@@ -384,6 +385,34 @@ export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult
           suggestion: "Restore removed assertions or verify the test contract intentionally changed.",
           evidence: `deleted=${delAssertions}, added=${addAssertions}`,
         });
+      }
+    }
+
+    // Detect neutered "test" script inside package.json (e.g. replaced with `echo skipped && exit 0`)
+    if (!disabled.has("test/ci-step-removed") && /(?:^|\/)package\.json$/i.test(file.path)) {
+      const testScriptRe = /"test"\s*:\s*"([^"]*)"/;
+      const delTestLine = deletedLines.find((l) => testScriptRe.test(l.content));
+      const addTestLine = addedLines.find((l) => testScriptRe.test(l.content));
+      if (addTestLine) {
+        const addedVal = testScriptRe.exec(addTestLine.content)?.[1] ?? "";
+        const deletedVal = delTestLine ? testScriptRe.exec(delTestLine.content)?.[1] ?? "" : "";
+        const looksNeutered =
+          /^\s*(?:echo\b.*|true|:|exit\s+0)\s*$/i.test(addedVal) ||
+          /echo\b[^"]*&&\s*exit\s+0/i.test(addedVal) ||
+          (/test|jest|vitest|mocha|pytest|cargo|go\s+test/i.test(deletedVal) &&
+            !/test|jest|vitest|mocha|pytest|cargo|go\s+test/i.test(addedVal));
+        if (looksNeutered) {
+          findings.push({
+            ruleId: "test/ci-step-removed",
+            severity: "high",
+            category: "test-integrity",
+            file: file.path,
+            line: addTestLine.newLine ?? 1,
+            message: "package.json test script appears neutered or replaced with a no-op.",
+            snippet: redactAllSecrets(addTestLine.content).trim().slice(0, 120),
+            suggestion: "Restore the real test runner command in package.json scripts.test.",
+          });
+        }
       }
     }
 

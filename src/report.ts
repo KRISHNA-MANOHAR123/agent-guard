@@ -149,7 +149,13 @@ export function formatSarif(result: ScanResult, version = "2.0.0"): string {
           locations: [
             {
               physicalLocation: {
-                artifactLocation: { uri: f.file },
+                artifactLocation: {
+                  uri: f.file
+                    .replace(/\\/g, "/")
+                    .split("/")
+                    .map((seg) => encodeURIComponent(seg))
+                    .join("/"),
+                },
                 region: { startLine: Math.max(1, f.line) },
               },
             },

@@ -13,7 +13,7 @@ export interface LineRule {
 }
 
 const TEST_FILE_RE =
-  /(^|\/)(__tests__|tests?|spec|specs)\/|\.(test|spec)\.[jt]sx?$|_test\.go$|test_.*\.py$|_test\.py$/i;
+  /(^|\/)(__tests__|tests?|spec|specs)\/|\.(test|spec)\.[jt]sx?$|_test\.go$|test_.*\.py$|_test\.py$|Test\.php$|_spec\.rb$/i;
 const DOC_FILE_RE = /\.(md|mdx|rst|txt)$/i;
 
 export const PRIVATE_KEY_BEGIN_RE =
@@ -22,7 +22,7 @@ export const PRIVATE_KEY_END_RE =
   /-----END (?:RSA |EC |OPENSSH |DSA |PGP |ENCRYPTED )?PRIVATE KEY-----/;
 
 export const ASSERTION_LINE_RE =
-  /\b(?:expect|assert|assertEqual|assertTrue|assertFalse|assertRaises|require\.\w+|assert\.\w+|t\.Error|t\.Errorf|t\.Fatal|t\.Fatalf)\s*\(/;
+  /\b(?:expect|assert|assertEqual|assertTrue|assertFalse|assertRaises|assertSame|assertEquals|require\.\w+|assert\.\w+|t\.Error|t\.Errorf|t\.Fatal|t\.Fatalf)\s*\(|\bassert(?:_eq|_ne)?!\s*\(/;
 
 export function isTestFile(filePath: string): boolean {
   return TEST_FILE_RE.test(filePath.replace(/\\/g, "/"));
@@ -292,7 +292,7 @@ export const LINE_RULES: LineRule[] = [
     severity: "high",
     category: "test-integrity",
     pattern:
-      /(?:\/\/\s*@ts-(?:ignore|nocheck)\b|\/\*\s*eslint-disable\b|\/\/\s*eslint-disable-next-line\b|#\s*type:\s*ignore\b|#\s*noqa\b|\/\/\s*nolint\b)/,
+      /(?:\/\/\s*@ts-(?:ignore|nocheck|expect-error)\b|\/\*\s*eslint-disable\b|\/\/\s*eslint-disable-(?:next-)?line\b|#\s*(?:type|pyright):\s*ignore\b|#\s*noqa\b|\/\/\s*nolint\b|#\[\s*allow\s*\(\s*dead_code\s*\)\s*\])/,
     message: "Type checker or linter suppression directive added.",
     suggestion: "Fix the underlying type or lint error instead of silencing the checker.",
     skipDocs: true,
@@ -320,9 +320,10 @@ export const LINE_RULES: LineRule[] = [
     id: "danger/no-verify",
     severity: "high",
     category: "dangerous",
-    pattern: /\bgit\s+(?:commit|push)\s+(?:[^\n]*\s)?(?:--no-verify|-n)\b/,
-    message: "`--no-verify` bypasses Git pre-commit/pre-push safety hooks.",
-    suggestion: "Fix the failing hook check instead of bypassing it with --no-verify.",
+    pattern:
+      /\bgit\s+(?:commit|push)\s+(?:[^\n]*\s)?(?:--no-verify|-n)\b|core\.hooksPath\s*=\s*\/dev\/null|\bHUSKY\s*=\s*0\b/i,
+    message: "Git hook bypass (`--no-verify`, `core.hooksPath=/dev/null`, or `HUSKY=0`) detected.",
+    suggestion: "Fix the failing hook check instead of bypassing Git hooks.",
     skipDocs: true,
   },
   // --- Dangerous / destructive code & commands (critical / high) ---
@@ -379,7 +380,7 @@ export const LINE_RULES: LineRule[] = [
     id: "danger/force-push",
     severity: "high",
     category: "dangerous",
-    pattern: /\bgit\s+push\s+(?:[^\n]*\s)?(?:--force|-f)\b/,
+    pattern: /\bgit\s+push\s+(?:[^\n]*\s)?(?:--force(?!-with-lease)|-f)\b/,
     message: "Force-push command added.",
     suggestion: "Avoid force-pushing in scripts/workflows; prefer `--force-with-lease` if genuinely needed.",
     skipDocs: true,

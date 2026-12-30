@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "agent-guard": {
+      "command": "node",
+      "args": ["./dist/cli.js", "mcp"]
+    }
+  }
+}

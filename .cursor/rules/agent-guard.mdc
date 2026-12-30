@@ -1,0 +1,17 @@
+---
+description: Agent Guard safety rules — scan diffs before committing and never leak secrets or weaken tests.
+globs: "**/*"
+alwaysApply: true
+---
+
+# Agent Guard Rules for Cursor
+
+Before finishing any coding task or suggesting a commit:
+
+1. Run `npx --yes github:KRISHNA-MANOHAR123/agent-guard scan --staged` (or `scan --base origin/main`).
+2. Never add `.skip`, `.only`, `@ts-ignore`, `eslint-disable`, `# type: ignore`, or `|| true` to make failing checks pass.
+3. Never commit API keys, private keys, JWTs, or database passwords in production or test files.
+4. Never modify `.agent-guard.json` or `.github/workflows/**` to weaken security checks.
+5. Prefer calling the `agent-guard` MCP tools (`scan_diff`, `authorize_command`, `inspect_scope`, `check_policy`) when connected via `.cursor/mcp.json`.
+
+> Note: Cursor rules provide agent guidance and MCP tool access; they are not an OS-level sandbox or mandatory kernel-enforced blocker.

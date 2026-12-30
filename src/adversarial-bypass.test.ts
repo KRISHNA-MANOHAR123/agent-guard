@@ -201,4 +201,45 @@ describe("Adversarial bypass regression suite", () => {
     assert.equal(term.includes("\x1b"), false);
     assert.equal(md.includes("\x1b"), false);
   });
+
+  test("8. Claude hook fails closed (exit 2) if dist/index.js cannot be loaded", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "dg-hook-nodist-"));
+    try {
+      const hookDir = path.join(tmpDir, "plugins", "claude");
+      fs.mkdirSync(hookDir, { recursive: true });
+      const copiedHook = path.join(hookDir, "hook.mjs");
+      fs.copyFileSync(hook, copiedHook);
+
+      const res = spawnSync(process.execPath, [copiedHook], {
+        input: JSON.stringify({
+          tool_name: "Bash",
+          tool_input: { command: "echo hi" },
+        }),
+        encoding: "utf8",
+      });
+      assert.equal(res.status, 2, `Expected fail-closed exit 2, got ${res.status}: ${res.stderr}`);
+      assert.match(res.stderr, /fail-closed/i);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  test("9. dg init --hook never installs an unpinned remote npx command", () => {
+    const repo = makeTempRepo();
+    try {
+      const res = spawnSync(process.execPath, [cli, "init", "--hook", "--force"], {
+        cwd: repo.dir,
+        encoding: "utf8",
+      });
+      assert.equal(res.status, 0);
+      const hookBody = fs.readFileSync(
+        path.join(repo.dir, ".git", "hooks", "pre-commit"),
+        "utf8"
+      );
+      assert.doesNotMatch(hookBody, /npx\s+--yes\s+github:/i);
+      assert.match(hookBody, /diffguard-ai\s+scan\s+--staged/);
+    } finally {
+      repo.cleanup();
+    }
+  });
 });

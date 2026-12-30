@@ -14,14 +14,28 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import {
-  AuditLog,
-  authorizeOperation,
-  DEFAULT_CONFIG,
-  matchesAnyGlob,
-  normalizePath,
-  scanDiff,
-} from "../../dist/index.js";
+
+function failClosed(message, err) {
+  const detail = err ? `: ${err?.message || String(err)}` : "";
+  console.error(`diffguard-ai hook error (fail-closed) — ${message}${detail}`);
+  process.exit(2);
+}
+
+process.on("uncaughtException", (err) => failClosed("uncaught exception", err));
+process.on("unhandledRejection", (err) => failClosed("unhandled rejection", err));
+
+let AuditLog, authorizeOperation, DEFAULT_CONFIG, matchesAnyGlob, normalizePath, scanDiff;
+try {
+  const mod = await import("../../dist/index.js");
+  AuditLog = mod.AuditLog;
+  authorizeOperation = mod.authorizeOperation;
+  DEFAULT_CONFIG = mod.DEFAULT_CONFIG;
+  matchesAnyGlob = mod.matchesAnyGlob;
+  normalizePath = mod.normalizePath;
+  scanDiff = mod.scanDiff;
+} catch (err) {
+  failClosed("dist/index.js not built or failed to load (run `npm run build`)", err);
+}
 
 function recordAudit(taskId, decision, reason, resources) {
   const logPath = process.env.AGENT_GUARD_AUDIT_LOG;

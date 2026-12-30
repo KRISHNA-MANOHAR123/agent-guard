@@ -154,6 +154,13 @@ export function handleMcpRequest(req: JsonRpcRequest): JsonRpcResponse {
             return { jsonrpc: "2.0", id, error: { code: -32602, message: "diff must be a string" } };
           }
           const fmt = typeof args.format === "string" ? args.format : "markdown";
+          if (!["json", "markdown", "html", "sarif"].includes(fmt)) {
+            return {
+              jsonrpc: "2.0",
+              id,
+              error: { code: -32602, message: `Invalid format "${fmt}". Expected json, markdown, html, or sarif.` },
+            };
+          }
           const res = scanDiff(args.diff, DEFAULT_CONFIG);
           let rendered: string;
           if (fmt === "json") rendered = JSON.stringify(res, null, 2);

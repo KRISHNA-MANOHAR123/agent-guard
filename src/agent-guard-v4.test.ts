@@ -151,6 +151,29 @@ describe("Agent Guard — Claude Code hook adapter & status CLI", () => {
     });
     assert.equal(blockedEdit.status, 2);
 
+    // Phase 15 regression: absolute path to protected file must also be blocked!
+    const absProtected = path.resolve(process.cwd(), ".github", "workflows", "ci.yml");
+    const blockedAbsEdit = spawnSync(process.execPath, [hookPath], {
+      input: JSON.stringify({
+        tool_name: "Edit",
+        cwd: process.cwd(),
+        tool_input: { file_path: absProtected },
+      }),
+      encoding: "utf8",
+    });
+    assert.equal(blockedAbsEdit.status, 2);
+
+    // Phase 15 regression: path escaping repo root must be blocked!
+    const blockedEscape = spawnSync(process.execPath, [hookPath], {
+      input: JSON.stringify({
+        tool_name: "Write",
+        cwd: process.cwd(),
+        tool_input: { file_path: "../outside.txt" },
+      }),
+      encoding: "utf8",
+    });
+    assert.equal(blockedEscape.status, 2);
+
     const allowedRead = spawnSync(process.execPath, [hookPath], {
       input: JSON.stringify({ tool_name: "Read", tool_input: { file_path: "src/index.ts" } }),
       encoding: "utf8",

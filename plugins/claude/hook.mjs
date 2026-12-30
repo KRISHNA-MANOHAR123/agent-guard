@@ -4,14 +4,16 @@
  *
  * Reads Claude Code's hook JSON payload from stdin:
  * - For `Bash`: evaluates command via `authorizeOperation()`
- * - For `Write` / `Edit` / `MultiEdit`: checks protected path policy
+ * - For `Write` / `Edit` / `MultiEdit`: resolves relative OR absolute paths
+ *   against cwd/project root and blocks protected paths or repo escapes.
  *
  * Exit codes (Claude Code hook convention):
  * - 0: allow operation
  * - 2: block operation (stderr reason is fed back to Claude)
  */
 import fs from "node:fs";
-import { authorizeOperation, DEFAULT_CONFIG, matchesAnyGlob, validateSafeRelativePath } from "../../dist/index.js";
+import path from "node:path";
+import { authorizeOperation, DEFAULT_CONFIG, matchesAnyGlob, normalizePath } from "../../dist/index.js";
 
 function readStdin() {
   try {
@@ -59,10 +61,26 @@ if (
   (toolName === "Write" || toolName === "Edit" || toolName === "MultiEdit") &&
   typeof toolInput.file_path === "string"
 ) {
-  const check = validateSafeRelativePath(toolInput.file_path);
-  if (check.valid && matchesAnyGlob(check.normalized, DEFAULT_CONFIG.protectedPaths)) {
+  const repoRoot = path.resolve(String(payload.cwd || process.cwd()));
+  const rawPath = toolInput.file_path;
+  const resolved = path.isAbsolute(rawPath)
+    ? path.resolve(rawPath)
+    : path.resolve(repoRoot, rawPath);
+
+  const rel = path.relative(repoRoot, resolved);
+  const relNorm = normalizePath(rel);
+
+  // Block path escapes outside the repository root (unless empty = repo root)
+  if (relNorm.startsWith("../") || relNorm === ".." || path.isAbsolute(rel)) {
     console.error(
-      `agent-guard blocked edit to protected path "${check.normalized}". Confirm explicitly before modifying.`
+      `agent-guard blocked edit outside repository boundary: "${rawPath}".`
+    );
+    process.exit(2);
+  }
+
+  if (matchesAnyGlob(relNorm, DEFAULT_CONFIG.protectedPaths)) {
+    console.error(
+      `agent-guard blocked edit to protected path "${relNorm}". Confirm explicitly before modifying.`
     );
     process.exit(2);
   }

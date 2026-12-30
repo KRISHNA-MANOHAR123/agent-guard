@@ -121,11 +121,15 @@ if (toolName === "Bash" && typeof toolInput.command === "string") {
 }
 
 if (
-  (toolName === "Write" || toolName === "Edit" || toolName === "MultiEdit") &&
-  typeof toolInput.file_path === "string"
+  (toolName === "Write" ||
+    toolName === "Edit" ||
+    toolName === "MultiEdit" ||
+    toolName === "NotebookEdit") &&
+  (typeof toolInput.file_path === "string" || typeof toolInput.notebook_path === "string")
 ) {
   const repoRoot = resolveCanonicalPath(String(payload.cwd || process.cwd()));
-  const rawPath = toolInput.file_path;
+  const rawPath =
+    typeof toolInput.file_path === "string" ? toolInput.file_path : toolInput.notebook_path;
   const resolved = path.isAbsolute(rawPath)
     ? resolveCanonicalPath(rawPath)
     : resolveCanonicalPath(path.resolve(repoRoot, rawPath));
@@ -161,6 +165,8 @@ if (
     addedText = toolInput.content;
   } else if (toolName === "Edit" && typeof toolInput.new_string === "string") {
     addedText = toolInput.new_string;
+  } else if (toolName === "NotebookEdit" && typeof toolInput.new_source === "string") {
+    addedText = toolInput.new_source;
   } else if (toolName === "MultiEdit" && Array.isArray(toolInput.edits)) {
     addedText = toolInput.edits
       .map((e) => (e && typeof e.new_string === "string" ? e.new_string : ""))
@@ -178,7 +184,8 @@ if (
       ...lines.map((l) => `+${l}`),
       "",
     ].join("\n");
-    const result = scanDiff(syntheticDiff, hookConfig);
+    // Never exempt dist/, build/, node_modules/, or *.min.* for proposed writes
+    const result = scanDiff(syntheticDiff, { ...hookConfig, ignore: [] });
     if (!result.passed) {
       const summary = result.findings
         .map((f) => `${f.severity.toUpperCase()} ${f.ruleId}: ${f.message}`)
@@ -212,7 +219,7 @@ if (payload.hook_event_name === "Stop") {
   if (hasHead) {
     let diff = "";
     try {
-      diff = execFileSync("git", ["diff", "--no-color", "--no-ext-diff", "HEAD"], {
+      diff = execFileSync("git", ["diff", "-a", "--no-textconv", "--no-color", "--no-ext-diff", "HEAD"], {
         cwd: repoRoot,
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],

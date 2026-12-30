@@ -145,6 +145,20 @@ export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult
     }
 
     if (file.isBinary) {
+      const safeMediaAsset = /\.(?:png|jpe?g|webp|gif|ico|bmp|woff2?|ttf|otf|mp3|mp4|webm|pdf|zip)$/i.test(
+        file.path
+      );
+      if (!safeMediaAsset && !disabled.has("scope/binary-diff")) {
+        findings.push({
+          ruleId: "scope/binary-diff",
+          severity: "high",
+          category: "scope",
+          file: file.path,
+          line: 1,
+          message: "Non-media file was emitted as binary in git diff (possible binary-diff laundering).",
+          suggestion: "Ensure code/config files are diffed as text (`git diff -a --no-textconv`) and check .gitattributes.",
+        });
+      }
       continue;
     }
 
@@ -281,6 +295,15 @@ export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult
         if (disabled.has(rule.id)) continue;
         if (rule.skipTests && testFile) continue;
         if (rule.skipDocs && docFile) continue;
+        // Skip single-line comment-only lines for test-integrity rules (except
+        // checker-silenced directives like `// @ts-ignore` / `// eslint-disable`)
+        if (
+          rule.category === "test-integrity" &&
+          rule.id !== "test/checker-silenced" &&
+          /^\s*\/\//.test(line.content)
+        ) {
+          continue;
+        }
 
         const match = rule.pattern.exec(line.content);
         if (!match) continue;

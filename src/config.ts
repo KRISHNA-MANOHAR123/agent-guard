@@ -24,6 +24,8 @@ export const DEFAULT_CONFIG: AgentGuardConfig = {
   ],
   protectedPaths: [
     ".agent-guard.json",
+    ".gitattributes",
+    ".git/info/attributes",
     ".github/workflows/**",
     ".env*",
     "**/migrations/**",

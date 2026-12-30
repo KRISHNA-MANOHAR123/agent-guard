@@ -55,7 +55,9 @@ export function formatMarkdown(result: ScanResult): string {
     lines.push("## Inline Suppressions");
     lines.push("");
     for (const s of result.suppressions) {
-      lines.push(`- \`${s.ruleId}\` at \`${s.file}:${s.line}\` — ${s.reason}`);
+      lines.push(
+        `- \`${escapeMarkdownCell(s.ruleId)}\` at \`${escapeMarkdownCell(s.file)}:${s.line}\` — ${escapeMarkdownCell(s.reason)}`
+      );
     }
     lines.push("");
   }

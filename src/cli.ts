@@ -335,8 +335,12 @@ function buildUntrackedDiffs(): string {
       const stat = fs.lstatSync(fullPath);
       if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 2 * 1024 * 1024) continue;
       const buf = fs.readFileSync(fullPath);
-      if (buf.includes(0)) continue;
-      const content = buf.toString("utf8");
+      const hasNul = buf.includes(0);
+      // Scan text portions even when NUL bytes are present so attackers cannot
+      // hide secrets behind a trailing `\0` byte.
+      const content = hasNul
+        ? buf.toString("utf8").replace(/\0/g, " ")
+        : buf.toString("utf8");
       const lines = content.split(/\r\n|\r|\n/);
       const body = lines.map((l) => `+${l}`).join("\n");
       const norm = trimmed.replace(/\\/g, "/");
@@ -360,7 +364,7 @@ function readGitDiff(opts: CliOptions): string {
     return input;
   }
 
-  const args = ["diff", "--no-color", "--no-ext-diff", "--unified=3"];
+  const args = ["diff", "-a", "--no-textconv", "--no-color", "--no-ext-diff", "--unified=3"];
   let includeUntracked = false;
 
   if (opts.range) {

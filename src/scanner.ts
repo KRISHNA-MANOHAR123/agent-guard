@@ -1,6 +1,7 @@
 import { parseUnifiedDiff } from "./diff.js";
 import { matchesAnyGlob } from "./glob.js";
 import { assessRisk } from "./risk.js";
+import { scanJsTsAddedCode } from "./syntax.js";
 import {
   ASSERTION_LINE_RE,
   isDocFile,
@@ -284,6 +285,35 @@ export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult
 
       if (PRIVATE_KEY_END_RE.test(line.content)) {
         inPrivateKeyBlock = false;
+      }
+    }
+
+    // Syntax-aware JS/TS pass: catches bracket-notation evasion (`test["skip"]`),
+    // multi-line dot access (`test\n.skip(`), and literal self-comparisons while
+    // ignoring comments.
+    if (!docFile && addedLines.length > 0) {
+      const existingKeys = new Set(
+        findings
+          .filter((f) => f.file === file.path)
+          .map((f) => `${f.ruleId}:${f.line}`)
+      );
+      const syntaxHits = scanJsTsAddedCode(
+        file.path,
+        addedLines.map((l) => ({ line: l.newLine ?? 1, text: l.content }))
+      );
+      for (const hit of syntaxHits) {
+        if (disabled.has(hit.ruleId)) continue;
+        if (existingKeys.has(`${hit.ruleId}:${hit.line}`)) continue;
+        findings.push({
+          ruleId: hit.ruleId,
+          severity: hit.severity,
+          category: hit.category,
+          file: file.path,
+          line: hit.line,
+          message: hit.message,
+          snippet: redactAllSecrets(hit.snippet),
+          suggestion: hit.suggestion,
+        });
       }
     }
 

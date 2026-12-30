@@ -134,7 +134,60 @@ export class AuditLog {
   }
 
   /**
+   * Acquires an exclusive lockfile (`wx` atomic open) to serialize concurrent
+   * writers across processes and prevent hash-chain forks.
+   */
+  private static withLock<T>(filePath: string, fn: () => T, timeoutMs = 5000): T {
+    const lockPath = `${path.resolve(filePath)}.lock`;
+    const dir = path.dirname(lockPath);
+    fs.mkdirSync(dir, { recursive: true });
+    const deadline = Date.now() + timeoutMs;
+    const sleepBuf = new Int32Array(new SharedArrayBuffer(4));
+
+    let fd: number | null = null;
+    while (fd === null) {
+      try {
+        fd = fs.openSync(lockPath, "wx", 0o600);
+        fs.writeFileSync(fd, `${process.pid}\n${Date.now()}\n`, "utf8");
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code !== "EEXIST") throw err;
+        // Reclaim stale lock if older than 10s
+        try {
+          const stat = fs.statSync(lockPath);
+          if (Date.now() - stat.mtimeMs > 10_000) {
+            fs.unlinkSync(lockPath);
+            continue;
+          }
+        } catch {
+          continue;
+        }
+        if (Date.now() >= deadline) {
+          throw new Error(`Timed out acquiring AuditLog lock: ${lockPath}`);
+        }
+        Atomics.wait(sleepBuf, 0, 0, 15);
+      }
+    }
+
+    try {
+      return fn();
+    } finally {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // ignore close error
+      }
+      try {
+        fs.unlinkSync(lockPath);
+      } catch {
+        // ignore unlink error
+      }
+    }
+  }
+
+  /**
    * Appends a single event as JSONL to `filePath` (append-only, never overwrites).
+   * Uses an exclusive lockfile to prevent concurrent multi-process hash-chain forks.
    * In-memory state is updated ONLY after the disk write succeeds.
    */
   appendToFile(
@@ -151,16 +204,30 @@ export class AuditLog {
     if (this.integrityBroken) {
       throw new Error("Cannot append to an AuditLog with a broken or corrupted hash chain.");
     }
-    const event = this.buildEvent(input);
-    const dir = path.dirname(path.resolve(filePath));
-    fs.mkdirSync(dir, { recursive: true });
-    fs.appendFileSync(filePath, JSON.stringify(event) + "\n", {
-      encoding: "utf8",
-      flag: "a",
-      mode: 0o600,
+    return AuditLog.withLock(filePath, () => {
+      // Refresh chain tail from disk if another writer appended since our last read
+      if (fs.existsSync(filePath)) {
+        const onDisk = AuditLog.loadFromFile(filePath);
+        if (!onDisk.integrity.valid) {
+          this.integrityBroken = true;
+          throw new Error(
+            `Refusing to append to corrupted audit log: ${onDisk.integrity.reason ?? "integrity check failed"}`
+          );
+        }
+        if (onDisk.log.events.length > this.events.length) {
+          this.events.length = 0;
+          this.events.push(...onDisk.log.events);
+        }
+      }
+      const event = this.buildEvent(input);
+      fs.appendFileSync(filePath, JSON.stringify(event) + "\n", {
+        encoding: "utf8",
+        flag: "a",
+        mode: 0o600,
+      });
+      this.events.push(event);
+      return event;
     });
-    this.events.push(event);
-    return event;
   }
 
   /**

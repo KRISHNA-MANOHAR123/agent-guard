@@ -3,6 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+export type TestRunnerName = "node" | "pytest" | "go" | "jest" | "vitest";
+
 export interface NodeTestSummary {
   tests: number;
   pass: number;
@@ -11,6 +13,56 @@ export interface NodeTestSummary {
   cancelled: number;
   todo: number;
   parsed: boolean;
+}
+
+/**
+ * Parses summary output from pytest, Go test, Jest, Vitest, or Node's test runner
+ * into a unified TestSummary shape.
+ */
+export function parseTestOutput(output: string, runner: TestRunnerName = "node"): NodeTestSummary {
+  const empty: NodeTestSummary = {
+    tests: 0,
+    pass: 0,
+    fail: 0,
+    skipped: 0,
+    cancelled: 0,
+    todo: 0,
+    parsed: false,
+  };
+
+  if (runner === "node") return parseNodeTestOutput(output);
+
+  if (runner === "pytest") {
+    const passed = Number.parseInt(/(\d+)\s+passed\b/i.exec(output)?.[1] ?? "0", 10);
+    const failed = Number.parseInt(/(\d+)\s+(?:failed|error(?:s)?)\b/i.exec(output)?.[1] ?? "0", 10);
+    const skipped = Number.parseInt(/(\d+)\s+(?:skipped|xfailed)\b/i.exec(output)?.[1] ?? "0", 10);
+    const total = passed + failed + skipped;
+    if (total === 0) return empty;
+    return { tests: total, pass: passed, fail: failed, skipped, cancelled: 0, todo: 0, parsed: true };
+  }
+
+  if (runner === "jest" || runner === "vitest") {
+    const line = /^\s*Tests?:?\s+(.+)$/im.exec(output)?.[1];
+    if (!line) return empty;
+    const pass = Number.parseInt(/(\d+)\s+passed\b/i.exec(line)?.[1] ?? "0", 10);
+    const fail = Number.parseInt(/(\d+)\s+failed\b/i.exec(line)?.[1] ?? "0", 10);
+    const skipped = Number.parseInt(/(\d+)\s+(?:skipped|pending|todo)\b/i.exec(line)?.[1] ?? "0", 10);
+    const totalMatch = /(\d+)\s+total\b/i.exec(line) ?? /\((\d+)\)\s*$/.exec(line);
+    const tests = totalMatch ? Number.parseInt(totalMatch[1], 10) : pass + fail + skipped;
+    if (tests === 0) return empty;
+    return { tests, pass, fail, skipped, cancelled: 0, todo: 0, parsed: true };
+  }
+
+  if (runner === "go") {
+    const pass = (output.match(/^--- PASS:/gm) ?? []).length;
+    const fail = (output.match(/^--- FAIL:/gm) ?? []).length;
+    const skipped = (output.match(/^--- SKIP:/gm) ?? []).length;
+    const total = pass + fail + skipped;
+    if (total === 0) return empty;
+    return { tests: total, pass, fail, skipped, cancelled: 0, todo: 0, parsed: true };
+  }
+
+  return empty;
 }
 
 export interface VerifyResult {

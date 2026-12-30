@@ -17,10 +17,20 @@ export {
 export {
   evaluateVerifyResult,
   parseNodeTestOutput,
+  parseTestOutput,
   runNodeTestVerify,
+  runNodeTestVerifyAgainstBase,
   type NodeTestSummary,
+  type TestRunnerName,
+  type VerifyAgainstBaseResult,
   type VerifyResult,
 } from "./verify.js";
+export {
+  isJsTsFile,
+  scanJsTsAddedCode,
+  stripJsComments,
+  type SyntaxFinding,
+} from "./syntax.js";
 export { DEFAULT_CONFIG, loadConfig } from "./config.js";
 export { parseUnifiedDiff, parseUnifiedDiffStrict, unquoteGitPath } from "./diff.js";
 export { formatHuman, formatJson } from "./format.js";

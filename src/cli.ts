@@ -5,10 +5,12 @@ import path from "node:path";
 import { DEFAULT_CONFIG, loadConfig } from "./config.js";
 import { parseUnifiedDiffStrict } from "./diff.js";
 import { formatHuman, formatJson } from "./format.js";
+import { startMcpStdioServer } from "./mcp.js";
 import { validatePolicy } from "./policy.js";
 import { formatHtml, formatMarkdown, formatSarif } from "./report.js";
 import { scanDiff } from "./scanner.js";
 import { type AgentGuardConfig, EXIT_CODES, type FailThreshold } from "./types.js";
+import { runNodeTestVerify } from "./verify.js";
 
 const VERSION = "2.0.0";
 const VALID_THRESHOLDS = new Set<FailThreshold>([
@@ -32,7 +34,7 @@ class CliError extends Error {
 type OutputFormat = "human" | "json" | "markdown" | "html" | "sarif";
 
 interface CliOptions {
-  command: "scan" | "init" | "policy-validate" | "help" | "version";
+  command: "scan" | "init" | "policy-validate" | "verify" | "mcp" | "status" | "help" | "version";
   staged: boolean;
   base: string;
   range: string;
@@ -43,6 +45,9 @@ interface CliOptions {
   failOn?: FailThreshold;
   configPath?: string;
   allow: string[];
+  minTests?: number;
+  maxSkipped?: number;
+  testFiles: string[];
   hook: boolean;
   force: boolean;
 }
@@ -57,6 +62,9 @@ Usage:
   agent-guard [scan|check|report] [options]
   agent-guard init [--hook] [--force]
   agent-guard policy validate [--config <path>]
+  agent-guard verify [--min-tests <n>] [--max-skipped <n>] [-- <files>]
+  agent-guard mcp
+  agent-guard status
 
 Scan Options:
   --staged              Scan staged changes (git diff --cached)
@@ -93,6 +101,7 @@ function parseArgs(argv: string[]): CliOptions {
     format: "human",
     noColor: false,
     allow: [],
+    testFiles: [],
     hook: false,
     force: false,
   };
@@ -103,6 +112,15 @@ function parseArgs(argv: string[]): CliOptions {
     i = 1;
   } else if (argv[0] === "init") {
     opts.command = "init";
+    i = 1;
+  } else if (argv[0] === "verify") {
+    opts.command = "verify";
+    i = 1;
+  } else if (argv[0] === "mcp") {
+    opts.command = "mcp";
+    i = 1;
+  } else if (argv[0] === "status") {
+    opts.command = "status";
     i = 1;
   } else if (argv[0] === "policy" && argv[1] === "validate") {
     opts.command = "policy-validate";
@@ -178,6 +196,27 @@ function parseArgs(argv: string[]): CliOptions {
             .filter(Boolean)
         );
         break;
+      case "--":
+        opts.testFiles.push(...argv.slice(i + 1));
+        return opts;
+      case "--min-tests": {
+        i += 1;
+        const n = Number.parseInt(argv[i] ?? "", 10);
+        if (!Number.isFinite(n) || n < 0) {
+          throw new CliError(`Invalid --min-tests value "${argv[i] ?? ""}".`, EXIT_CODES.INVALID_CONFIG);
+        }
+        opts.minTests = n;
+        break;
+      }
+      case "--max-skipped": {
+        i += 1;
+        const n = Number.parseInt(argv[i] ?? "", 10);
+        if (!Number.isFinite(n) || n < 0) {
+          throw new CliError(`Invalid --max-skipped value "${argv[i] ?? ""}".`, EXIT_CODES.INVALID_CONFIG);
+        }
+        opts.maxSkipped = n;
+        break;
+      }
       case "--fail-on": {
         i += 1;
         const level = argv[i] as FailThreshold | undefined;
@@ -406,6 +445,46 @@ function main(): number {
 
   if (opts.command === "policy-validate") {
     return runPolicyValidate(opts);
+  }
+
+  if (opts.command === "mcp") {
+    startMcpStdioServer();
+    return EXIT_CODES.OK;
+  }
+
+  if (opts.command === "status") {
+    console.log(
+      JSON.stringify(
+        {
+          name: "agent-guard",
+          version: VERSION,
+          runtimeDependencies: 0,
+          hasLocalConfig: fs.existsSync(path.resolve(process.cwd(), ".agent-guard.json")),
+          hasPreCommitHook: fs.existsSync(path.resolve(process.cwd(), ".git", "hooks", "pre-commit")),
+          exitCodes: EXIT_CODES,
+        },
+        null,
+        2
+      )
+    );
+    return EXIT_CODES.OK;
+  }
+
+  if (opts.command === "verify") {
+    const res = runNodeTestVerify(opts.testFiles, {
+      minTests: opts.minTests,
+      maxSkipped: opts.maxSkipped,
+    });
+    if (opts.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else if (res.passed) {
+      console.log(
+        `VERIFY PASS  ${res.summary.pass}/${res.summary.tests} passed (${res.summary.skipped} skipped)`
+      );
+    } else {
+      console.error(`VERIFY FAIL  ${res.reasons.join(" | ")}`);
+    }
+    return res.passed ? EXIT_CODES.OK : EXIT_CODES.FINDINGS;
   }
 
   let loaded: AgentGuardConfig;

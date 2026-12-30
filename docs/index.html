@@ -717,16 +717,61 @@
 
     gsap.registerPlugin(ScrollTrigger);
 
-    // Lenis fluid smooth scrolling synced directly to GSAP ScrollTrigger
+    // Lenis fluid smooth scrolling synced directly to GSAP ScrollTrigger + ribbon velocity skew
     let lenis = null;
+    let scrollVel = 0;
     try {
-      lenis = new Lenis({ lerp: 0.085, smoothWheel: true });
-      lenis.on('scroll', ScrollTrigger.update);
-      gsap.ticker.add((time) => lenis.raf(time * 1000));
+      lenis = new Lenis({ lerp: 0.08, smoothWheel: true });
+      lenis.on('scroll', (e) => {
+        ScrollTrigger.update();
+        scrollVel = Math.max(-18, Math.min(18, (e.velocity || 0) * 0.6));
+      });
+      gsap.ticker.add((time) => {
+        lenis.raf(time * 1000);
+        scrollVel *= 0.88;
+        const rtl = document.getElementById('band-rtl');
+        const ltr = document.getElementById('band-ltr');
+        if (rtl) rtl.style.transform += '';
+        if (Math.abs(scrollVel) > 0.05) {
+          gsap.set('.motion-band', { skewX: scrollVel * 0.14 });
+        }
+      });
       gsap.ticker.lagSmoothing(0);
     } catch (e) {
       console.warn('Smooth scroll fallback:', e);
     }
+
+    // Animated stat count-ups when scrolled into view
+    document.querySelectorAll('.stat-num').forEach((el) => {
+      const txt = (el.textContent || '').trim();
+      if (txt === '38/38') {
+        const obj = { v: 0 };
+        gsap.to(obj, {
+          v: 38, duration: 1.4, ease: 'power3.out',
+          scrollTrigger: { trigger: el, start: 'top 92%', once: true },
+          onUpdate: () => { el.textContent = `${Math.round(obj.v)}/38`; }
+        });
+      } else if (/^\d+$/.test(txt) && Number(txt) > 0) {
+        const end = Number(txt);
+        const obj = { v: 0 };
+        gsap.to(obj, {
+          v: end, duration: 1.1, ease: 'power3.out',
+          scrollTrigger: { trigger: el, start: 'top 92%', once: true },
+          onUpdate: () => { el.textContent = String(Math.round(obj.v)); }
+        });
+      }
+    });
+
+    // Subtle clip-path curtain reveal on the demo terminal & light panels
+    document.querySelectorAll('.demo-shell, .light-panel').forEach((el) => {
+      gsap.fromTo(el,
+        { clipPath: 'inset(10% 0% 0% 0% round 14px)', opacity: 0 },
+        {
+          clipPath: 'inset(0% 0% 0% 0% round 14px)', opacity: 1, duration: 0.9, ease: 'power3.out',
+          scrollTrigger: { trigger: el, start: 'top 90%', once: true }
+        }
+      );
+    });
 
     // Cursor halo & magnetic button feel
     const halo = document.getElementById('cursor-halo');
@@ -797,124 +842,146 @@
       );
     });
 
-    // Real 3D Three.js Flowing Cyber-Terrain Wave Mesh + Floating Starfield (ZERO ball/sphere!)
+    // Sculptural Liquid-Silk Obsidian GLSL Shader (Blender-inspired studio lighting, zero wireframe, zero ball!)
     try {
       const canvas = document.getElementById('ambient-canvas');
       const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.18;
+      renderer.toneMappingExposure = 1.22;
 
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x070B14);
-      scene.fog = new THREE.FogExp2(0x070B14, 0.048);
+      const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      const uniforms = {
+        uTime: { value: 0 },
+        uMouse: { value: new THREE.Vector2(0.5, 0.5) },
+        uScroll: { value: 0 },
+        uRes: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+      };
 
-      const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 120);
-      camera.position.set(0, 4.6, 13.5);
-      camera.lookAt(0, 0, -4);
+      const shaderMat = new THREE.ShaderMaterial({
+        uniforms,
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = vec4(position.xy, 0.0, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform vec2 uMouse;
+          uniform float uScroll;
+          uniform vec2 uRes;
+          varying vec2 vUv;
 
-      // 3D displaced glowing wireframe terrain plane
-      const planeGeo = new THREE.PlaneGeometry(46, 42, 72, 64);
-      planeGeo.rotateX(-Math.PI / 2);
-      const baseY = new Float32Array(planeGeo.attributes.position.count);
-      const posAttr = planeGeo.attributes.position;
-      for (let i = 0; i < posAttr.count; i++) {
-        baseY[i] = posAttr.getY(i);
-      }
+          // Smooth 2D simplex-style value noise & domain warping
+          float hash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          }
+          float noise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+              mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+              u.y
+            );
+          }
+          float fbm(vec2 p) {
+            float v = 0.0;
+            float a = 0.52;
+            mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+            for (int i = 0; i < 5; i++) {
+              v += a * noise(p);
+              p = rot * p * 2.02;
+              a *= 0.5;
+            }
+            return v;
+          }
 
-      const terrainMat = new THREE.MeshBasicMaterial({
-        color: 0x4F8BFF,
-        wireframe: true,
-        transparent: true,
-        opacity: 0.18,
+          void main() {
+            vec2 asp = vec2(uRes.x / max(uRes.y, 1.0), 1.0);
+            vec2 p = (vUv - 0.5) * asp * 1.45;
+            vec2 m = (uMouse - 0.5) * asp;
+            float t = uTime * 0.14;
+
+            // 2-stage domain warp creating organic sculpted folds (liquid silk/obsidian)
+            vec2 q = vec2(
+              fbm(p + vec2(t * 0.9, uScroll * 0.8)),
+              fbm(p + vec2(5.2 - t * 0.6, 1.3 - uScroll * 0.5))
+            );
+            vec2 r = vec2(
+              fbm(p + 2.4 * q + vec2(1.7, 9.2) + m * 0.35),
+              fbm(p + 2.4 * q + vec2(8.3, 2.8) - m * 0.25)
+            );
+            float h = fbm(p + 1.8 * r);
+
+            // Finite-difference pseudo-normal for real studio specular shading
+            float eps = 0.015;
+            float hx = fbm(p + vec2(eps, 0.0) + 1.8 * r);
+            float hy = fbm(p + vec2(0.0, eps) + 1.8 * r);
+            vec3 n = normalize(vec3((h - hx) / eps, (h - hy) / eps, 1.6));
+
+            // Studio 3-point lighting rig (key + sapphire rim + violet fill)
+            vec3 viewDir = vec3(0.0, 0.0, 1.0);
+            vec3 keyDir = normalize(vec3(0.6 + m.x * 0.4, 0.5 - m.y * 0.4, 0.8));
+            vec3 rimDir = normalize(vec3(-0.7, -0.4 + uScroll * 0.5, 0.6));
+
+            float diff = max(dot(n, keyDir), 0.0);
+            float spec = pow(max(dot(reflect(-keyDir, n), viewDir), 0.0), 34.0);
+            float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 2.4);
+            float fill = max(dot(n, rimDir), 0.0);
+
+            vec3 obsidian = vec3(0.025, 0.036, 0.068);
+            vec3 sapphire = vec3(0.24, 0.48, 0.98);
+            vec3 cyan = vec3(0.12, 0.78, 0.92);
+            vec3 violet = vec3(0.56, 0.36, 0.96);
+
+            vec3 col = obsidian;
+            col += mix(sapphire, violet, clamp(uScroll * 1.1, 0.0, 1.0)) * diff * 0.22 * (0.4 + h);
+            col += mix(cyan, sapphire, h) * rim * 0.28;
+            col += violet * fill * 0.14;
+            col += vec3(0.85, 0.92, 1.0) * spec * 0.42;
+
+            // Keep edges calm for effortless text readability
+            float centerFade = 1.0 - smoothstep(0.35, 1.55, length(p));
+            col = mix(obsidian * 0.92, col, 0.52 + 0.48 * centerFade);
+
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `,
       });
-      const terrain = new THREE.Mesh(planeGeo, terrainMat);
-      terrain.position.set(0, -2.6, -8);
-      scene.add(terrain);
 
-      // Glowing 3D cyan vertex crest particles floating above the terrain
-      const crestGeo = new THREE.BufferGeometry();
-      const crestCount = 900;
-      const crestPos = new Float32Array(crestCount * 3);
-      for (let i = 0; i < crestCount; i++) {
-        crestPos[i * 3] = (Math.random() - 0.5) * 44;
-        crestPos[i * 3 + 1] = Math.random() * 11 - 2.5;
-        crestPos[i * 3 + 2] = -Math.random() * 34 + 6;
-      }
-      crestGeo.setAttribute('position', new THREE.BufferAttribute(crestPos, 3));
-      const crestPts = new THREE.Points(
-        crestGeo,
-        new THREE.PointsMaterial({ color: 0x22D3EE, size: 0.085, transparent: true, opacity: 0.72 })
-      );
-      scene.add(crestPts);
-
-      // Subtle violet accent star dust
-      const dustGeo = new THREE.BufferGeometry();
-      const dustCount = 380;
-      const dustPos = new Float32Array(dustCount * 3);
-      for (let i = 0; i < dustCount; i++) {
-        dustPos[i * 3] = (Math.random() - 0.5) * 40;
-        dustPos[i * 3 + 1] = Math.random() * 14 - 1;
-        dustPos[i * 3 + 2] = -Math.random() * 32 + 4;
-      }
-      dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-      const dustPts = new THREE.Points(
-        dustGeo,
-        new THREE.PointsMaterial({ color: 0x8B5CF6, size: 0.11, transparent: true, opacity: 0.55 })
-      );
-      scene.add(dustPts);
+      scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shaderMat));
 
       const resize = () => {
-        camera.aspect = window.innerWidth / window.innerHeight;
-        camera.updateProjectionMatrix();
         renderer.setSize(window.innerWidth, window.innerHeight);
+        uniforms.uRes.value.set(window.innerWidth, window.innerHeight);
       };
       window.addEventListener('resize', resize);
 
-      const target = { x: 0, y: 0 };
-      const cur = { x: 0, y: 0 };
+      const targetMouse = new THREE.Vector2(0.5, 0.5);
       window.addEventListener('pointermove', (e) => {
-        target.x = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
-        target.y = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
+        targetMouse.set(
+          e.clientX / Math.max(1, window.innerWidth),
+          1.0 - e.clientY / Math.max(1, window.innerHeight)
+        );
       }, { passive: true });
 
       const clock = new THREE.Clock();
       const loop = () => {
         requestAnimationFrame(loop);
-        const t = clock.getElapsedTime();
-        cur.x += (target.x - cur.x) * 0.04;
-        cur.y += (target.y - cur.y) * 0.04;
-
-        // Real-time 3D wave terrain displacement
-        for (let i = 0; i < posAttr.count; i++) {
-          const x = posAttr.getX(i);
-          const z = posAttr.getZ(i);
-          const wave =
-            Math.sin(x * 0.24 + t * 1.15) * 0.95 +
-            Math.cos(z * 0.28 + t * 0.9) * 0.85 +
-            Math.sin((x + z) * 0.15 - t * 0.6) * 0.55;
-          posAttr.setY(i, baseY[i] + wave);
-        }
-        posAttr.needsUpdate = true;
-
-        // Smooth 3D camera fly-through linked to mouse & scroll
-        camera.position.x = cur.x * 2.8;
-        camera.position.y = 4.6 - cur.y * 1.1 - scrollProg * 1.9;
-        camera.position.z = 13.5 - scrollProg * 6.5;
-        camera.lookAt(cur.x * 0.6, -0.8 + scrollProg * 0.8, -6);
-
-        // Shift terrain tint slightly across scroll (Sapphire -> Cyan -> Violet)
-        const hue = 0.60 + scrollProg * 0.14;
-        terrainMat.color.setHSL(hue, 0.88, 0.62);
-        crestPts.rotation.y = t * 0.025 + scrollProg * 0.3;
-        dustPts.rotation.y = -t * 0.018;
-
+        uniforms.uTime.value = clock.getElapsedTime();
+        uniforms.uScroll.value = scrollProg;
+        uniforms.uMouse.value.lerp(targetMouse, 0.055);
         renderer.render(scene, camera);
       };
       loop();
     } catch (err) {
-      console.warn('3D terrain fallback:', err);
+      console.warn('Liquid GLSL shader fallback:', err);
     }
   </script>
 </body>

@@ -1,5 +1,26 @@
 export { AuditLog, type AuditEvent, type AuditEventType } from "./audit.js";
-export { authorizeOperation, type AuthDecision, type AuthRequest, type AuthResult } from "./auth.js";
+export {
+  authorizeOperation,
+  parseShellCommand,
+  type AuthDecision,
+  type AuthRequest,
+  type AuthResult,
+  type ParsedShellCommand,
+} from "./auth.js";
+export {
+  handleMcpRequest,
+  MCP_TOOLS,
+  startMcpStdioServer,
+  type JsonRpcRequest,
+  type JsonRpcResponse,
+} from "./mcp.js";
+export {
+  evaluateVerifyResult,
+  parseNodeTestOutput,
+  runNodeTestVerify,
+  type NodeTestSummary,
+  type VerifyResult,
+} from "./verify.js";
 export { DEFAULT_CONFIG, loadConfig } from "./config.js";
 export { parseUnifiedDiff, parseUnifiedDiffStrict, unquoteGitPath } from "./diff.js";
 export { formatHuman, formatJson } from "./format.js";

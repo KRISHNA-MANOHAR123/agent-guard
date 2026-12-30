@@ -1,0 +1,71 @@
+#!/usr/bin/env node
+/**
+ * Claude Code PreToolUse / Stop hook adapter for Agent Guard.
+ *
+ * Reads Claude Code's hook JSON payload from stdin:
+ * - For `Bash`: evaluates command via `authorizeOperation()`
+ * - For `Write` / `Edit` / `MultiEdit`: checks protected path policy
+ *
+ * Exit codes (Claude Code hook convention):
+ * - 0: allow operation
+ * - 2: block operation (stderr reason is fed back to Claude)
+ */
+import fs from "node:fs";
+import { authorizeOperation, DEFAULT_CONFIG, matchesAnyGlob, validateSafeRelativePath } from "../../dist/index.js";
+
+function readStdin() {
+  try {
+    return fs.readFileSync(0, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+const raw = readStdin().trim();
+if (!raw) {
+  process.exit(0);
+}
+
+let payload;
+try {
+  payload = JSON.parse(raw);
+} catch {
+  console.error("agent-guard hook: invalid JSON payload on stdin (fail-closed).");
+  process.exit(2);
+}
+
+const toolName = String(payload.tool_name || payload.tool || "");
+const toolInput = payload.tool_input || {};
+
+if (toolName === "Bash" && typeof toolInput.command === "string") {
+  const res = authorizeOperation({
+    tool: "Bash",
+    operation: "exec",
+    command: toolInput.command,
+    taskId: String(payload.session_id || "claude-session"),
+  });
+  if (res.decision === "DENY") {
+    console.error(`agent-guard blocked command: ${res.reason}`);
+    process.exit(2);
+  }
+  if (res.decision === "REQUIRE_APPROVAL") {
+    console.error(`agent-guard requires approval for command: ${res.reason}`);
+    process.exit(2);
+  }
+  process.exit(0);
+}
+
+if (
+  (toolName === "Write" || toolName === "Edit" || toolName === "MultiEdit") &&
+  typeof toolInput.file_path === "string"
+) {
+  const check = validateSafeRelativePath(toolInput.file_path);
+  if (check.valid && matchesAnyGlob(check.normalized, DEFAULT_CONFIG.protectedPaths)) {
+    console.error(
+      `agent-guard blocked edit to protected path "${check.normalized}". Confirm explicitly before modifying.`
+    );
+    process.exit(2);
+  }
+}
+
+process.exit(0);

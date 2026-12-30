@@ -1,0 +1,23 @@
+name: Bug report
+description: Report a bypass, false positive, crash, or incorrect output in Agent Guard.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected instead (never paste real secrets).
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal synthetic reproduction
+      description: Include a small fake diff or command that reproduces the issue.
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: OS & Node.js version
+      placeholder: "e.g. Windows 11, Node 22.x"

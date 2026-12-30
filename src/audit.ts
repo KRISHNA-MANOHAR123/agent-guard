@@ -16,6 +16,7 @@ export type AuditEventType =
 
 export interface AuditEvent {
   id: string;
+  seq?: number;
   timestamp: string;
   taskId: string;
   type: AuditEventType;
@@ -41,6 +42,7 @@ export interface AuditLoadResult {
 function computeEventHash(event: Omit<AuditEvent, "hash">): string {
   const payload = JSON.stringify({
     id: event.id,
+    ...(event.seq !== undefined ? { seq: event.seq } : {}),
     timestamp: event.timestamp,
     taskId: event.taskId,
     type: event.type,
@@ -49,6 +51,10 @@ function computeEventHash(event: Omit<AuditEvent, "hash">): string {
     resources: event.resources,
     prevHash: event.prevHash,
   });
+  const key = process.env.AGENT_GUARD_AUDIT_KEY;
+  if (key && key.length > 0) {
+    return crypto.createHmac("sha256", key).update(payload, "utf8").digest("hex");
+  }
   return crypto.createHash("sha256").update(payload, "utf8").digest("hex");
 }
 
@@ -128,6 +134,7 @@ export class AuditLog {
     const prevHash = this.events.length > 0 ? this.events[this.events.length - 1].hash : "GENESIS";
     const base: Omit<AuditEvent, "hash"> = {
       id: crypto.randomUUID(),
+      seq: this.events.length,
       timestamp: input.timestamp ?? new Date().toISOString(),
       taskId: input.taskId,
       type: input.type,
@@ -331,6 +338,14 @@ export class AuditLog {
         };
       }
       seenIds.add(ev.id);
+
+      if (ev.seq !== undefined && ev.seq !== i) {
+        return {
+          valid: false,
+          brokenAtIndex: i,
+          reason: `Sequence discontinuity at index ${i}: expected seq ${i}, got ${ev.seq}.`,
+        };
+      }
 
       if (ev.prevHash !== expectedPrev) {
         return {

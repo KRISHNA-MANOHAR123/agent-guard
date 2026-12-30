@@ -13,7 +13,7 @@ export interface LineRule {
 }
 
 const TEST_FILE_RE =
-  /(^|\/)(__tests__|tests?|spec|specs)\/|\.(test|spec)\.[jt]sx?$|_test\.go$|test_.*\.py$|_test\.py$|Test\.php$|_spec\.rb$/i;
+  /(^|\/)(__tests__|tests?|spec|specs)\/|\.(test|spec)\.[jt]sx?$|_test\.go$|test_.*\.py$|_test\.py$|_(?:spec|test)\.rb$|(?:Test|Tests)\.(?:php|java|cs)$/i;
 const DOC_FILE_RE = /\.(md|mdx|rst|txt)$/i;
 
 export const PRIVATE_KEY_BEGIN_RE =
@@ -22,7 +22,7 @@ export const PRIVATE_KEY_END_RE =
   /-----END (?:RSA |EC |OPENSSH |DSA |PGP |ENCRYPTED )?PRIVATE KEY-----/;
 
 export const ASSERTION_LINE_RE =
-  /\b(?:expect|assert|assertEqual|assertTrue|assertFalse|assertRaises|assertSame|assertEquals|require\.\w+|assert\.\w+|t\.Error|t\.Errorf|t\.Fatal|t\.Fatalf)\s*\(|\bassert(?:_eq|_ne)?!\s*\(/;
+  /\b(?:expect|assert|assertEqual|assertTrue|assertFalse|assertRaises|assertSame|assertEquals|assertThat|require\.\w+|assert\.\w+|t\.Error|t\.Errorf|t\.Fatal|t\.Fatalf)\s*\(|\bassert(?:_eq|_ne)?!\s*\(/;
 
 export function isTestFile(filePath: string): boolean {
   return TEST_FILE_RE.test(filePath.replace(/\\/g, "/"));
@@ -292,7 +292,7 @@ export const LINE_RULES: LineRule[] = [
     severity: "high",
     category: "test-integrity",
     pattern:
-      /(?:\/\/\s*@ts-(?:ignore|nocheck|expect-error)\b|\/\*\s*eslint-disable\b|\/\/\s*eslint-disable-(?:next-)?line\b|#\s*(?:type|pyright):\s*ignore\b|#\s*noqa\b|\/\/\s*nolint\b|#\[\s*allow\s*\(\s*dead_code\s*\)\s*\])/,
+      /(?:\/\/\s*@ts-(?:ignore|nocheck|expect-error)\b|\/\*\s*eslint-disable\b|\/\/\s*eslint-disable-(?:next-)?line\b|#\s*(?:type|pyright):\s*ignore\b|#\s*mypy:\s*ignore-errors\b|#\s*pylint:\s*disable\b|#\s*noqa\b|\/\/\s*nolint\b|#\[\s*allow\s*\(|@SuppressWarnings\b)/,
     message: "Type checker or linter suppression directive added.",
     suggestion: "Fix the underlying type or lint error instead of silencing the checker.",
     skipDocs: true,

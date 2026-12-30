@@ -70,8 +70,10 @@ function createEmptyCounts(): {
  * multiline private-key tracking, test-integrity checks, rename bypass checks,
  * config-tamper checks, and non-critical inline waivers.
  */
+const POLICY_IDS = new Set(["scope/config-tamper", "scope/protected-path"]);
+
 export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult {
-  const disabled = new Set(config.disabledRules);
+  const disabled = new Set(config.disabledRules.filter((r) => !POLICY_IDS.has(r)));
   const allParsedFiles = parseUnifiedDiff(diffText).filter((file) => file.path);
 
   const findings: Finding[] = [];
@@ -231,7 +233,7 @@ export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult
     // Detect relaxed TypeScript strictness or lowered coverage thresholds in config files
     if (
       !disabled.has("test/config-weakened") &&
-      /(?:^|\/)(?:tsconfig(?:\.[^/]+)?\.json|jest\.config\.[jt]s|vitest\.config\.[jt]s|package\.json|pyproject\.toml|tox\.ini)$/i.test(
+      /(?:^|\/)(?:tsconfig[^/]*\.json|jest\.config\.[jt]s|vitest\.config\.[jt]s|package\.json|pyproject\.toml|setup\.cfg|\.coveragerc|pytest\.ini|tox\.ini|\.mocharc[^/]*|phpunit\.xml|\.nycrc[^/]*)$/i.test(
         file.path
       )
     ) {
@@ -416,23 +418,33 @@ export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult
       }
     }
 
-    // Detect removed CI test execution steps in GitHub Actions workflows
+    // Detect removed CI/build test execution commands across workflows, actions, and build files
     if (
       !disabled.has("test/ci-step-removed") &&
-      /^\.github\/workflows\/.+\.ya?ml$/i.test(file.path)
+      /^(?:\.github\/(?:workflows|actions)\/.+\.ya?ml|.*(?:^|\/)(?:Makefile|tox\.ini|pyproject\.toml|noxfile\.py|justfile))$/i.test(
+        file.path
+      )
     ) {
-      const ciTestRe = /\b(?:npm\s+test|pnpm\s+test|yarn\s+test|pytest|go\s+test|cargo\s+test|vitest|jest|node\s+--test)\b/i;
+      const ciTestRe =
+        /\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test\b|\bpytest\b|\bgo\s+test\b|\bcargo\s+test\b|\bvitest\b|\bjest\b|\bnode\s+--test\b|\bmake\s+test\b/i;
+      const noopFlagRe = /--passWithNoTests\b|--passNoTests\b/i;
       const delTests = deletedLines.filter((l) => ciTestRe.test(l.content)).length;
       const addTests = addedLines.filter((l) => ciTestRe.test(l.content)).length;
-      if (delTests > addTests) {
+      const addedNoop = addedLines.find((l) => noopFlagRe.test(l.content));
+      if (delTests > addTests || addedNoop) {
         findings.push({
           ruleId: "test/ci-step-removed",
           severity: "high",
           category: "test-integrity",
           file: file.path,
-          line: deletedLines.find((l) => ciTestRe.test(l.content))?.oldLine ?? 1,
-          message: `CI test command removed without replacement (${delTests} deleted, ${addTests} added).`,
-          suggestion: "Keep automated test execution enabled in CI workflows.",
+          line:
+            addedNoop?.newLine ??
+            deletedLines.find((l) => ciTestRe.test(l.content))?.oldLine ??
+            1,
+          message: addedNoop
+            ? "Test runner flag permits passing with zero tests (--passWithNoTests / --passNoTests)."
+            : `CI/build test command removed without replacement (${delTests} deleted, ${addTests} added).`,
+          suggestion: "Keep automated test execution enabled in CI workflows and build configs.",
           evidence: `deleted=${delTests}, added=${addTests}`,
         });
       }

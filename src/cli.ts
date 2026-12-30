@@ -361,6 +361,21 @@ function assertSafeGitRef(ref: string, flagName: string): string {
       EXIT_CODES.INVALID_CONFIG
     );
   }
+  const parts = ref.split("...").join("..").split("..").filter(Boolean);
+  for (const part of parts) {
+    try {
+      execFileSync(
+        "git",
+        ["rev-parse", "--verify", "--quiet", "--end-of-options", `${part}^{commit}`],
+        { stdio: "ignore" }
+      );
+    } catch {
+      throw new CliError(
+        `Invalid ${flagName} ref "${part}": could not resolve to a commit.`,
+        EXIT_CODES.INVALID_CONFIG
+      );
+    }
+  }
   return ref;
 }
 

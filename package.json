@@ -15,13 +15,13 @@
     "gemini-cli",
     "opencode"
   ],
-  "homepage": "https://github.com/KRISHNA-MANOHAR123/agent-guard#readme",
+  "homepage": "https://github.com/KRISHNA-MANOHAR123/diffguard-ai#readme",
   "bugs": {
-    "url": "https://github.com/KRISHNA-MANOHAR123/agent-guard/issues"
+    "url": "https://github.com/KRISHNA-MANOHAR123/diffguard-ai/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/KRISHNA-MANOHAR123/agent-guard.git"
+    "url": "git+https://github.com/KRISHNA-MANOHAR123/diffguard-ai.git"
   },
   "license": "MIT",
   "author": "PAYYAVULA KRISHNA MANOHAR",

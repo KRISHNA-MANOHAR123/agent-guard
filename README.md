@@ -7,7 +7,7 @@
 
 Agent Guard is a zero-runtime-dependency TypeScript CLI, library, and GitHub Action that catches secret leaks, skipped or weakened tests, silenced checkers, destructive commands, config tampering, and scope drift in AI-generated code changes.
 
-> **Important package-name notice:** Do **not** run bare `npx agent-guard` — that npm name belongs to an unrelated project. Use `npx github:KRISHNA-MANOHAR123/agent-guard` until a unique npm package name is published.
+> **Important package-name notice:** Do **not** run bare `npx agent-guard` — that npm name belongs to an unrelated project. Use `npx github:KRISHNA-MANOHAR123/diffguard-ai` until a unique npm package name is published.
 
 ## Quick Start (Short & Easy Commands)
 
@@ -19,22 +19,22 @@ dg init --hook      # create config + git pre-commit hook
 dg verify           # run node --test and check test count
 
 # Or run directly via GitHub without installing:
-npx github:KRISHNA-MANOHAR123/agent-guard scan
+npx github:KRISHNA-MANOHAR123/diffguard-ai scan
 
 # Scan staged changes only
-npx github:KRISHNA-MANOHAR123/agent-guard scan --staged
+npx github:KRISHNA-MANOHAR123/diffguard-ai scan --staged
 
 # Scan a PR branch against origin/main with scope restrictions
-npx github:KRISHNA-MANOHAR123/agent-guard scan --base origin/main --allow "src/**,tests/**"
+npx github:KRISHNA-MANOHAR123/diffguard-ai scan --base origin/main --allow "src/**,tests/**"
 
 # Output formats: human | json | markdown | html | sarif
-npx github:KRISHNA-MANOHAR123/agent-guard scan --format sarif
+npx github:KRISHNA-MANOHAR123/diffguard-ai scan --format sarif
 
 # Validate a PolicyV1 file
-npx github:KRISHNA-MANOHAR123/agent-guard policy validate --config .agent-guard-policy.json
+npx github:KRISHNA-MANOHAR123/diffguard-ai policy validate --config .agent-guard-policy.json
 
 # Initialize .agent-guard.json and optional git pre-commit hook
-npx github:KRISHNA-MANOHAR123/agent-guard init --hook
+npx github:KRISHNA-MANOHAR123/diffguard-ai init --hook
 ```
 
 ## What It Checks

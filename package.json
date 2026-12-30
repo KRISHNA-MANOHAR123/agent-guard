@@ -46,7 +46,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "prepare": "npm run build",
-    "test": "npm run build && node --test dist/agent-guard.test.js dist/agent-guard-v2.test.js dist/agent-guard-v3.test.js dist/agent-guard-v4.test.js",
+    "test": "npm run build && node --test dist/agent-guard.test.js dist/agent-guard-v2.test.js dist/agent-guard-v3.test.js dist/agent-guard-v4.test.js dist/action-security.test.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "self-check": "npm run build && node dist/cli.js scan --help",
     "bench": "npm run build && node eval/benchmark.mjs"

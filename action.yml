@@ -27,7 +27,7 @@ inputs:
     required: false
     default: "human"
   json:
-    description: "Deprecated shorthand for format: json."
+    description: "Deprecated shorthand for format: json (true or false)."
     required: false
     default: "false"
 
@@ -51,7 +51,7 @@ runs:
           npm run build
         fi
 
-    - name: Run agent-guard scan
+    - name: Validate inputs and run agent-guard scan
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}
@@ -63,19 +63,82 @@ runs:
         INPUT_JSON: ${{ inputs.json }}
       run: |
         set -euo pipefail
+
+        # Validate fail-on enum strictly
+        case "$INPUT_FAIL_ON" in
+          critical|high|medium|low|none) ;;
+          *)
+            echo "::error::Invalid fail-on input: must be one of critical, high, medium, low, none."
+            exit 2
+            ;;
+        esac
+
+        # Validate format enum strictly
+        case "$INPUT_FORMAT" in
+          human|json|markdown|html|sarif) ;;
+          *)
+            echo "::error::Invalid format input: must be one of human, json, markdown, html, sarif."
+            exit 2
+            ;;
+        esac
+
+        # Validate boolean json input strictly
+        case "$INPUT_JSON" in
+          true|false|"") ;;
+          *)
+            echo "::error::Invalid json input: must be 'true' or 'false'."
+            exit 2
+            ;;
+        esac
+
         ARGS=(scan --fail-on "$INPUT_FAIL_ON")
+
         if [ -n "$INPUT_BASE" ]; then
+          case "$INPUT_BASE" in
+            -*)
+              echo "::error::Invalid base input: git ref must not start with '-'."
+              exit 2
+              ;;
+          esac
+          if ! [[ "$INPUT_BASE" =~ ^[A-Za-z0-9._/~^@:-]+$ ]]; then
+            echo "::error::Invalid base input: contains disallowed characters."
+            exit 2
+          fi
           ARGS+=(--base "$INPUT_BASE")
         fi
+
         if [ -n "$INPUT_CONFIG" ]; then
+          case "$INPUT_CONFIG" in
+            /*|-*|*..*)
+              echo "::error::Invalid config input: must be a safe repository-relative path."
+              exit 2
+              ;;
+          esac
+          if ! [[ "$INPUT_CONFIG" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+            echo "::error::Invalid config input: contains disallowed characters."
+            exit 2
+          fi
           ARGS+=(--config "$INPUT_CONFIG")
         fi
+
         if [ -n "$INPUT_ALLOW" ]; then
+          case "$INPUT_ALLOW" in
+            /*|-*|*..*)
+              echo "::error::Invalid allow input: globs must be repository-relative without traversal."
+              exit 2
+              ;;
+          esac
+          if ! [[ "$INPUT_ALLOW" =~ ^[A-Za-z0-9._/*,?:-]+$ ]]; then
+            echo "::error::Invalid allow input: contains disallowed characters."
+            exit 2
+          fi
           ARGS+=(--allow "$INPUT_ALLOW")
         fi
+
         if [ "$INPUT_JSON" = "true" ]; then
           ARGS+=(--format json)
-        elif [ -n "$INPUT_FORMAT" ]; then
+        else
           ARGS+=(--format "$INPUT_FORMAT")
         fi
+
         node "$ACTION_PATH/dist/cli.js" "${ARGS[@]}"

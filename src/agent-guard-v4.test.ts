@@ -4,6 +4,8 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { authorizeOperation, parseShellCommand } from "./auth.js";
 import { handleMcpRequest, MCP_TOOLS } from "./mcp.js";
+import { DEFAULT_CONFIG } from "./config.js";
+import { scanDiff } from "./scanner.js";
 import { evaluateVerifyResult, parseNodeTestOutput } from "./verify.js";
 
 describe("Agent Guard — command authorization & shell parsing", () => {
@@ -160,6 +162,28 @@ describe("Agent Guard — Claude Code hook adapter & status CLI", () => {
       encoding: "utf8",
     });
     assert.equal(invalidJson.status, 2);
+  });
+
+  it("detects removed CI test commands and supports MCP generate_report", () => {
+    const wfDiff =
+      "diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml\n" +
+      "--- a/.github/workflows/ci.yml\n" +
+      "+++ b/.github/workflows/ci.yml\n" +
+      "@@ -10,2 +10,2 @@\n" +
+      "-        run: npm test\n" +
+      "+        run: echo skipped\n";
+    const res = scanDiff(wfDiff, DEFAULT_CONFIG);
+    assert.ok(res.findings.some((f) => f.ruleId === "test/ci-step-removed"));
+
+    const report = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 6,
+      method: "tools/call",
+      params: { name: "generate_report", arguments: { diff: wfDiff, format: "sarif" } },
+    });
+    const text = (report.result as { content: Array<{ text: string }> }).content[0].text;
+    assert.ok(text.includes('"version": "2.1.0"'));
+    assert.ok(text.includes("test/ci-step-removed"));
   });
 
   it("prints valid JSON from agent-guard status", () => {

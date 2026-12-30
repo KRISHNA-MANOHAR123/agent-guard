@@ -1,6 +1,6 @@
 {
   "name": "agent-guard-cli",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "description": "Zero-dependency safety, secret, test-integrity, and scope guard for AI coding agents.",
   "keywords": [
     "ai-agents",

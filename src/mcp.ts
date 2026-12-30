@@ -2,6 +2,7 @@ import readline from "node:readline";
 import { authorizeOperation, type AuthRequest } from "./auth.js";
 import { DEFAULT_CONFIG } from "./config.js";
 import { validatePolicy } from "./policy.js";
+import { formatHtml, formatMarkdown, formatSarif } from "./report.js";
 import { redactAllSecrets } from "./rules.js";
 import { scanDiff } from "./scanner.js";
 import { evaluateTaskScope, type TaskScope } from "./scope.js";
@@ -71,6 +72,18 @@ export const MCP_TOOLS = [
     },
   },
   {
+    name: "generate_report",
+    description: "Scan unified git diff text and return a formatted report (json, markdown, html, or sarif).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        diff: { type: "string" },
+        format: { type: "string", enum: ["json", "markdown", "html", "sarif"] },
+      },
+      required: ["diff"],
+    },
+  },
+  {
     name: "get_security_status",
     description: "Return Agent Guard version, runtime dependency footprint, and active capabilities.",
     inputSchema: { type: "object", properties: {} },
@@ -135,6 +148,19 @@ export function handleMcpRequest(req: JsonRpcRequest): JsonRpcResponse {
           }
           const res = evaluateTaskScope(args.scope as TaskScope, args.filePath);
           return { jsonrpc: "2.0", id, result: wrapText(res) };
+        }
+        case "generate_report": {
+          if (typeof args.diff !== "string") {
+            return { jsonrpc: "2.0", id, error: { code: -32602, message: "diff must be a string" } };
+          }
+          const fmt = typeof args.format === "string" ? args.format : "markdown";
+          const res = scanDiff(args.diff, DEFAULT_CONFIG);
+          let rendered: string;
+          if (fmt === "json") rendered = JSON.stringify(res, null, 2);
+          else if (fmt === "html") rendered = formatHtml(res);
+          else if (fmt === "sarif") rendered = formatSarif(res);
+          else rendered = formatMarkdown(res);
+          return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: redactAllSecrets(rendered) }] } };
         }
         case "get_security_status": {
           return {

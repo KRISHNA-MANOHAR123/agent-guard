@@ -303,6 +303,28 @@ export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult
       }
     }
 
+    // Detect removed CI test execution steps in GitHub Actions workflows
+    if (
+      !disabled.has("test/ci-step-removed") &&
+      /^\.github\/workflows\/.+\.ya?ml$/i.test(file.path)
+    ) {
+      const ciTestRe = /\b(?:npm\s+test|pnpm\s+test|yarn\s+test|pytest|go\s+test|cargo\s+test|vitest|jest|node\s+--test)\b/i;
+      const delTests = deletedLines.filter((l) => ciTestRe.test(l.content)).length;
+      const addTests = addedLines.filter((l) => ciTestRe.test(l.content)).length;
+      if (delTests > addTests) {
+        findings.push({
+          ruleId: "test/ci-step-removed",
+          severity: "high",
+          category: "test-integrity",
+          file: file.path,
+          line: deletedLines.find((l) => ciTestRe.test(l.content))?.oldLine ?? 1,
+          message: `CI test command removed without replacement (${delTests} deleted, ${addTests} added).`,
+          suggestion: "Keep automated test execution enabled in CI workflows.",
+          evidence: `deleted=${delTests}, added=${addTests}`,
+        });
+      }
+    }
+
     // Multi-line empty catch {} detection
     if (!disabled.has("error/empty-catch") && !testFile && !docFile) {
       for (let i = 0; i < addedLines.length; i += 1) {

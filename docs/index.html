@@ -13,23 +13,24 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Sora:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <style>
     :root {
-      --navy: #070B14;
-      --navy-elev: rgba(13, 20, 38, 0.8);
+      --navy: #060911;
+      --navy-elev: rgba(12, 18, 34, 0.82);
       --navy-line: rgba(148, 163, 184, 0.18);
       --white: #F8FAFC;
       --white-muted: #CBD5E1;
-      --cobalt: #4F8BFF;
+      --cobalt: #5B8CFF;
       --cyan: #22D3EE;
-      --violet: #8B5CF6;
-      --cobalt-soft: rgba(79, 139, 255, 0.18);
+      --violet: #A78BFA;
+      --cobalt-soft: rgba(91, 140, 255, 0.18);
       --ink-dark: #0F172A;
       --ink-muted: #475569;
-      --font-sans: 'Sora', system-ui, -apple-system, sans-serif;
-      --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+      --font-display: 'Instrument Serif', Georgia, serif;
+      --font-sans: 'Outfit', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
     }
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -160,13 +161,14 @@
       margin-bottom: 1.1rem;
     }
     h1 {
-      font-size: clamp(2.65rem, 5.4vw, 4.4rem);
-      font-weight: 800;
-      line-height: 1.04;
-      letter-spacing: -0.04em;
+      font-family: var(--font-display);
+      font-size: clamp(3.3rem, 7vw, 5.9rem);
+      font-weight: 400;
+      line-height: 0.96;
+      letter-spacing: -0.025em;
       color: var(--white);
       margin-bottom: 1.35rem;
-      max-width: 14ch;
+      max-width: 13ch;
     }
     .b-word { display: inline-block; white-space: nowrap; }
     .b-char {
@@ -251,7 +253,22 @@
       border: 1px solid var(--navy-line);
       border-radius: 16px;
       overflow: hidden;
-      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.48);
+      transform-style: preserve-3d;
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease;
+    }
+    .hero-card:hover { border-color: rgba(91, 140, 255, 0.55); }
+    .cursor-halo {
+      position: fixed;
+      width: 340px;
+      height: 340px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 1;
+      background: radial-gradient(circle, rgba(91, 140, 255, 0.14), rgba(34, 211, 238, 0.06) 40%, transparent 70%);
+      transform: translate(-50%, -50%);
+      transition: opacity 0.3s ease;
+      mix-blend-mode: screen;
     }
     .hero-card-top {
       display: flex;
@@ -295,10 +312,12 @@
       gap: 0.5rem;
     }
     .band-line {
-      font-size: clamp(2rem, 5.2vw, 4.4rem);
-      font-weight: 800;
-      letter-spacing: -0.04em;
-      line-height: 1.05;
+      font-family: var(--font-display);
+      font-style: italic;
+      font-size: clamp(2.6rem, 6.2vw, 5.2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.04;
       white-space: nowrap;
       will-change: transform;
     }
@@ -311,12 +330,13 @@
     /* Dark Check List (Open editorial rows, not cookie-cutter cards) */
     section.space { padding: 5.5rem 0; }
     h2 {
-      font-size: clamp(2rem, 3.8vw, 3rem);
-      font-weight: 800;
-      letter-spacing: -0.035em;
-      line-height: 1.1;
+      font-family: var(--font-display);
+      font-size: clamp(2.5rem, 5vw, 4.1rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.02;
       margin-bottom: 0.85rem;
-      max-width: 22ch;
+      max-width: 19ch;
     }
     .sub {
       color: var(--white-muted);
@@ -462,6 +482,7 @@
 <body>
   <div class="scroll-bar" id="scroll-bar" aria-hidden="true"></div>
   <canvas id="ambient-canvas" aria-hidden="true"></canvas>
+  <div class="cursor-halo" id="cursor-halo" aria-hidden="true"></div>
   <div class="grain" aria-hidden="true"></div>
   <div class="vignette" aria-hidden="true"></div>
 
@@ -681,8 +702,50 @@
     import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
     import gsap from 'https://cdn.jsdelivr.net/npm/gsap@3.12.7/index.js';
     import { ScrollTrigger } from 'https://cdn.jsdelivr.net/npm/gsap@3.12.7/ScrollTrigger.js';
+    import Lenis from 'https://cdn.jsdelivr.net/npm/lenis@1.1.18/dist/lenis.mjs';
 
     gsap.registerPlugin(ScrollTrigger);
+
+    // Lenis fluid smooth scrolling synced directly to GSAP ScrollTrigger
+    let lenis = null;
+    try {
+      lenis = new Lenis({ lerp: 0.085, smoothWheel: true });
+      lenis.on('scroll', ScrollTrigger.update);
+      gsap.ticker.add((time) => lenis.raf(time * 1000));
+      gsap.ticker.lagSmoothing(0);
+    } catch (e) {
+      console.warn('Smooth scroll fallback:', e);
+    }
+
+    // Cursor halo & magnetic button feel
+    const halo = document.getElementById('cursor-halo');
+    window.addEventListener('pointermove', (e) => {
+      if (halo) {
+        halo.style.left = `${e.clientX}px`;
+        halo.style.top = `${e.clientY}px`;
+      }
+    }, { passive: true });
+    document.querySelectorAll('.btn, .nav-btn').forEach((btn) => {
+      btn.addEventListener('pointermove', (e) => {
+        const r = btn.getBoundingClientRect();
+        const dx = (e.clientX - r.left - r.width / 2) * 0.2;
+        const dy = (e.clientY - r.top - r.height / 2) * 0.2;
+        btn.style.transform = `translate(${dx}px, ${dy}px)`;
+      });
+      btn.addEventListener('pointerleave', () => { btn.style.transform = ''; });
+    });
+
+    // Subtle 3D tilt on hero live diff card
+    const heroCard = document.querySelector('.hero-card');
+    if (heroCard) {
+      heroCard.addEventListener('pointermove', (e) => {
+        const r = heroCard.getBoundingClientRect();
+        const rx = ((e.clientY - r.top) / r.height - 0.5) * -9;
+        const ry = ((e.clientX - r.left) / r.width - 0.5) * 9;
+        heroCard.style.transform = `perspective(1000px) rotateX(${rx}deg) rotateY(${ry}deg)`;
+      });
+      heroCard.addEventListener('pointerleave', () => { heroCard.style.transform = ''; });
+    }
 
     // Top scroll progress bar
     const bar = document.getElementById('scroll-bar');

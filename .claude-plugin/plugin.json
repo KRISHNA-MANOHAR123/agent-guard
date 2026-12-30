@@ -1,0 +1,14 @@
+{
+  "name": "agent-guard",
+  "version": "0.1.0",
+  "description": "Zero-dependency safety, secret, test-integrity, and scope guard for AI coding agents.",
+  "author": {
+    "name": "PAYYAVULA KRISHNA MANOHAR",
+    "url": "https://github.com/KRISHNA-MANOHAR123"
+  },
+  "repository": "https://github.com/KRISHNA-MANOHAR123/agent-guard",
+  "license": "MIT",
+  "keywords": ["security", "secret-detection", "pre-commit", "guardrails", "code-review"],
+  "commands": "./commands",
+  "skills": "./skills"
+}

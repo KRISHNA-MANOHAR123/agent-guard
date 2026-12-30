@@ -176,6 +176,25 @@ npm run typecheck
 npm test
 ```
 
+## Multi-Agent Plugin Structure
+
+Follows standard 2026 repository conventions so `agent-guard` plugs directly into **Claude Code**, **Gemini CLI**, and **Codex**:
+
+```text
+agent-guard/
+├── .claude-plugin/             # Claude Code plugin & marketplace manifests
+├── .gemini/config.json         # Gemini CLI local extension config
+├── gemini-extension.json       # Gemini CLI root extension manifest
+├── .well-known/ai-plugin.json  # Plugin discovery manifest
+├── commands/                   # Slash commands (/guard, /guard-init)
+├── skills/agent-guard/         # Cross-agent SKILL.md
+├── plugins/{claude,gemini,codex}/ # Harness-specific guides
+├── CLAUDE.md · GEMINI.md · AGENTS.md
+├── src/                        # Zero-dependency TypeScript CLI
+├── docs/                       # 3D WebGL landing site (GitHub Pages)
+└── action.yml                  # Reusable GitHub Action
+```
+
 ## Contributing & Security
 
 - Contributions are welcome! See [CONTRIBUTING.md](./CONTRIBUTING.md).

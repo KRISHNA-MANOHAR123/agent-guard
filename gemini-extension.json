@@ -1,0 +1,8 @@
+{
+  "name": "agent-guard",
+  "version": "0.1.0",
+  "description": "Zero-dependency safety, secret, test-integrity, and scope guard for Gemini CLI workflows.",
+  "contextFileName": "GEMINI.md",
+  "commands": "./commands",
+  "license": "MIT"
+}

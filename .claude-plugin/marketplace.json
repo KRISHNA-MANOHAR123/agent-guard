@@ -1,0 +1,16 @@
+{
+  "name": "agent-guard-marketplace",
+  "owner": {
+    "name": "PAYYAVULA KRISHNA MANOHAR",
+    "url": "https://github.com/KRISHNA-MANOHAR123"
+  },
+  "plugins": [
+    {
+      "name": "agent-guard",
+      "source": "./",
+      "description": "Pre-commit and PR safety guard catching secret leaks, skipped tests, dangerous commands, and scope drift.",
+      "version": "0.1.0",
+      "category": "security"
+    }
+  ]
+}

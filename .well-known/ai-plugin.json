@@ -1,0 +1,12 @@
+{
+  "schema_version": "v1",
+  "name_for_human": "agent-guard",
+  "name_for_model": "agent_guard",
+  "description_for_human": "Zero-dependency safety, secret, test-integrity, and scope guard for AI coding agents.",
+  "description_for_model": "Scan git diffs for leaked secrets, skipped tests, destructive commands, swallowed errors, and scope drift before committing or opening a PR.",
+  "auth": {
+    "type": "none"
+  },
+  "contact_email": "",
+  "legal_info_url": "https://github.com/KRISHNA-MANOHAR123/agent-guard/blob/main/LICENSE"
+}

@@ -13,7 +13,30 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { authorizeOperation, DEFAULT_CONFIG, matchesAnyGlob, normalizePath } from "../../dist/index.js";
+import {
+  AuditLog,
+  authorizeOperation,
+  DEFAULT_CONFIG,
+  matchesAnyGlob,
+  normalizePath,
+} from "../../dist/index.js";
+
+function recordAudit(taskId, decision, reason, resources) {
+  const logPath = process.env.AGENT_GUARD_AUDIT_LOG;
+  if (!logPath) return;
+  try {
+    const { log } = AuditLog.loadFromFile(logPath);
+    log.appendToFile(logPath, {
+      taskId,
+      type: "authorization_decision",
+      decision,
+      reason,
+      resources,
+    });
+  } catch {
+    // Do not mask the primary authorization decision if audit sink is unwritable
+  }
+}
 
 function readStdin() {
   try {
@@ -47,13 +70,16 @@ if (toolName === "Bash" && typeof toolInput.command === "string") {
     taskId: String(payload.session_id || "claude-session"),
   });
   if (res.decision === "DENY") {
+    recordAudit(res.taskId, "DENY", res.reason, ["Bash"]);
     console.error(`agent-guard blocked command: ${res.reason}`);
     process.exit(2);
   }
   if (res.decision === "REQUIRE_APPROVAL") {
+    recordAudit(res.taskId, "REQUIRE_APPROVAL", res.reason, ["Bash"]);
     console.error(`agent-guard requires approval for command: ${res.reason}`);
     process.exit(2);
   }
+  recordAudit(res.taskId, "ALLOW", res.reason, ["Bash"]);
   process.exit(0);
 }
 

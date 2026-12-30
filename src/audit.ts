@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { redactAllSecrets } from "./rules.js";
 
 export type AuditEventType =
@@ -24,6 +26,18 @@ export interface AuditEvent {
   hash: string;
 }
 
+export interface AuditIntegrityResult {
+  valid: boolean;
+  brokenAtIndex?: number;
+  reason?: string;
+}
+
+export interface AuditLoadResult {
+  log: AuditLog;
+  integrity: AuditIntegrityResult;
+  corruptedLines: number[];
+}
+
 function computeEventHash(event: Omit<AuditEvent, "hash">): string {
   const payload = JSON.stringify({
     id: event.id,
@@ -38,6 +52,22 @@ function computeEventHash(event: Omit<AuditEvent, "hash">): string {
   return crypto.createHash("sha256").update(payload, "utf8").digest("hex");
 }
 
+function isValidEventShape(obj: unknown): obj is AuditEvent {
+  if (typeof obj !== "object" || obj === null) return false;
+  const e = obj as Record<string, unknown>;
+  return (
+    typeof e.id === "string" &&
+    typeof e.timestamp === "string" &&
+    typeof e.taskId === "string" &&
+    typeof e.type === "string" &&
+    typeof e.decision === "string" &&
+    typeof e.reason === "string" &&
+    Array.isArray(e.resources) &&
+    typeof e.prevHash === "string" &&
+    typeof e.hash === "string"
+  );
+}
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
@@ -48,7 +78,7 @@ function escapeHtml(value: string): string {
 }
 
 /**
- * Append-only, hash-chained audit event log.
+ * Append-only, hash-chained audit event log with durable JSONL persistence.
  *
  * Security note: local audit logs cannot protect themselves against an attacker
  * who already has write access to the host filesystem. Export logs to immutable
@@ -82,11 +112,81 @@ export class AuditLog {
     return event;
   }
 
+  /**
+   * Appends a single event as JSONL to `filePath` (append-only, never overwrites).
+   */
+  appendToFile(
+    filePath: string,
+    input: {
+      taskId: string;
+      type: AuditEventType;
+      decision: string;
+      reason: string;
+      resources?: string[];
+      timestamp?: string;
+    }
+  ): AuditEvent {
+    const event = this.record(input);
+    const dir = path.dirname(path.resolve(filePath));
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(filePath, JSON.stringify(event) + "\n", {
+      encoding: "utf8",
+      flag: "a",
+      mode: 0o600,
+    });
+    return event;
+  }
+
+  /**
+   * Loads events from an append-only JSONL file and verifies the SHA-256 hash
+   * chain, reporting corrupted/truncated JSON lines or reordered/tampered records.
+   */
+  static loadFromFile(filePath: string): AuditLoadResult {
+    const log = new AuditLog();
+    const corruptedLines: number[] = [];
+
+    if (!fs.existsSync(filePath)) {
+      return { log, integrity: { valid: true }, corruptedLines };
+    }
+
+    const raw = fs.readFileSync(filePath, "utf8");
+    const lines = raw.split(/\r?\n/);
+
+    for (let i = 0; i < lines.length; i += 1) {
+      const trimmed = lines[i].trim();
+      if (!trimmed) continue;
+      try {
+        const parsed: unknown = JSON.parse(trimmed);
+        if (!isValidEventShape(parsed)) {
+          corruptedLines.push(i + 1);
+          continue;
+        }
+        log.events.push(parsed);
+      } catch {
+        corruptedLines.push(i + 1);
+      }
+    }
+
+    if (corruptedLines.length > 0) {
+      return {
+        log,
+        corruptedLines,
+        integrity: {
+          valid: false,
+          brokenAtIndex: corruptedLines[0] - 1,
+          reason: `Corrupted or truncated JSONL record(s) at line(s): ${corruptedLines.join(", ")}.`,
+        },
+      };
+    }
+
+    return { log, corruptedLines, integrity: log.verifyIntegrity() };
+  }
+
   getEvents(): readonly AuditEvent[] {
     return [...this.events];
   }
 
-  verifyIntegrity(): { valid: boolean; brokenAtIndex?: number; reason?: string } {
+  verifyIntegrity(): AuditIntegrityResult {
     let expectedPrev = "GENESIS";
     for (let i = 0; i < this.events.length; i += 1) {
       const ev = this.events[i];

@@ -2,6 +2,7 @@ import type { ScanResult, Severity } from "./types.js";
 
 function escapeHtml(text: string): string {
   return text
+    .replace(CONTROL_CHARS_RE, "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")

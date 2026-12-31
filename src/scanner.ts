@@ -70,7 +70,12 @@ function createEmptyCounts(): {
  * multiline private-key tracking, test-integrity checks, rename bypass checks,
  * config-tamper checks, and non-critical inline waivers.
  */
-const POLICY_IDS = new Set(["scope/config-tamper", "scope/protected-path"]);
+const POLICY_IDS = new Set([
+  "scope/config-tamper",
+  "scope/protected-path",
+  "scope/binary-diff",
+  "scope/outside-allowlist",
+]);
 
 export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult {
   const disabled = new Set(config.disabledRules.filter((r) => !POLICY_IDS.has(r)));
@@ -426,7 +431,7 @@ export function scanDiff(diffText: string, config: AgentGuardConfig): ScanResult
       )
     ) {
       const ciTestRe =
-        /\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test\b|\bpytest\b|\bgo\s+test\b|\bcargo\s+test\b|\bvitest\b|\bjest\b|\bnode\s+--test\b|\bmake\s+test\b/i;
+        /\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test\b|\bpytest\b|\bgo\s+test\b|\bcargo\s+test\b|\bvitest\b|\bjest\b|\bnode\s+--test\b|\bmake\s+test\b|\bnox\b/i;
       const noopFlagRe = /--passWithNoTests\b|--passNoTests\b/i;
       const delTests = deletedLines.filter((l) => ciTestRe.test(l.content)).length;
       const addTests = addedLines.filter((l) => ciTestRe.test(l.content)).length;

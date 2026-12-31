@@ -7,7 +7,7 @@
 ![CI](https://github.com/KRISHNA-MANOHAR123/diffguard-ai/actions/workflows/ci.yml/badge.svg)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Runtime Deps: 0](https://img.shields.io/badge/runtime%20deps-0-brightgreen.svg)
-![Tests: 96/96](https://img.shields.io/badge/tests-96%2F96%20passing-success.svg)
+![Tests: 103/103](https://img.shields.io/badge/tests-103%2F103%20passing-success.svg)
 
 [Live Site](https://krishna-manohar123.github.io/diffguard-ai/) &middot; [Quick Start](#quick-start) &middot; [What It Checks](#what-it-checks) &middot; [Known Limitations](#known-limitations)
 

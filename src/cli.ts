@@ -6,7 +6,7 @@ import { DEFAULT_CONFIG, loadConfig } from "./config.js";
 import { parseUnifiedDiffStrict } from "./diff.js";
 import { formatHuman, formatJson } from "./format.js";
 import { startMcpStdioServer } from "./mcp.js";
-import { validatePolicy } from "./policy.js";
+import { policyToConfig, validatePolicy } from "./policy.js";
 import { formatHtml, formatMarkdown, formatSarif } from "./report.js";
 import { scanDiff } from "./scanner.js";
 import { type AgentGuardConfig, EXIT_CODES, type FailThreshold } from "./types.js";
@@ -276,6 +276,36 @@ function parseArgs(argv: string[]): CliOptions {
   }
 
   return opts;
+}
+
+function loadConfigOrPolicy(configPath?: string, cwd = process.cwd()): AgentGuardConfig {
+  if (configPath) {
+    const raw = fs.readFileSync(configPath, "utf8");
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (parsed && typeof parsed === "object" && parsed.version === 1) {
+      const validation = validatePolicy(parsed);
+      if (!validation.valid || !validation.normalized) {
+        throw new Error(`Invalid PolicyV1 file: ${validation.errors.join("; ")}`);
+      }
+      return policyToConfig(validation.normalized, DEFAULT_CONFIG);
+    }
+    return loadConfig(configPath, cwd);
+  }
+  const legacyPath = path.resolve(cwd, ".agent-guard.json");
+  if (fs.existsSync(legacyPath)) {
+    return loadConfig(undefined, cwd);
+  }
+  const policyPath = path.resolve(cwd, ".agent-guard-policy.json");
+  if (fs.existsSync(policyPath)) {
+    const raw = fs.readFileSync(policyPath, "utf8");
+    const parsed = JSON.parse(raw) as unknown;
+    const validation = validatePolicy(parsed);
+    if (!validation.valid || !validation.normalized) {
+      throw new Error(`Invalid PolicyV1 file: ${validation.errors.join("; ")}`);
+    }
+    return policyToConfig(validation.normalized, DEFAULT_CONFIG);
+  }
+  return loadConfig(undefined, cwd);
 }
 
 function loadConfigFromBaseIfAvailable(baseRef: string): AgentGuardConfig | null {
@@ -601,7 +631,7 @@ function main(): number {
       };
     } else {
       const safeConfigPath = opts.configPath ? validateConfigPath(opts.configPath) : undefined;
-      loaded = loadConfig(safeConfigPath);
+      loaded = loadConfigOrPolicy(safeConfigPath);
     }
   } catch (err) {
     throw new CliError(

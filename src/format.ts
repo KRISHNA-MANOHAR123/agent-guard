@@ -47,6 +47,15 @@ export function formatHuman(result: ScanResult, useColor: boolean): string {
         `  diffguard-ai scanned ${summary.filesScanned} file(s) ` +
         `(+${summary.addedLines}/-${summary.deletedLines}) — no findings.`
     );
+    if (summary.filesScanned > 0 && summary.addedLines === 0 && summary.deletedLines === 0) {
+      lines.push(
+        colorize(
+          `NOTE  ${summary.filesScanned} file(s) changed, 0 lines scanned (verify no binary/empty/mode-only diff was skipped).`,
+          COLORS.yellow,
+          useColor
+        )
+      );
+    }
     if (suppressions && suppressions.length > 0) {
       lines.push(
         colorize(

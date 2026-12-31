@@ -9,7 +9,7 @@ import { DEFAULT_CONFIG } from "./config.js";
 import { authorizeOperation } from "./auth.js";
 import { formatHuman } from "./format.js";
 import { handleMcpRequest } from "./mcp.js";
-import { formatMarkdown, formatSarif } from "./report.js";
+import { formatHtml, formatMarkdown, formatSarif } from "./report.js";
 import { scanDiff } from "./scanner.js";
 
 const distDir = path.dirname(fileURLToPath(import.meta.url));
@@ -443,5 +443,97 @@ describe("Adversarial bypass regression suite", () => {
     const md = formatMarkdown(res);
     assert.ok(md.includes("\\`"), `Expected escaped backtick in Markdown: ${md}`);
     assert.ok(md.includes("\\["), `Expected escaped bracket in Markdown: ${md}`);
+  });
+
+  test("18. formatHtml strips control chars, formatHuman warns on 0 lines, POLICY_IDS covers binary-diff & allowlist, pages.yml SHA-pinned", () => {
+    const pagesYml = fs.readFileSync(
+      path.join(repoRoot, ".github", "workflows", "pages.yml"),
+      "utf8"
+    );
+    const usesLines = pagesYml.match(/^\s*(?:-\s*)?(?:id:\s*\w+\s*\n\s*)?uses:\s*(\S+)/gm) ?? [];
+    assert.ok(usesLines.length >= 4, `Expected >=4 action uses in pages.yml, got ${usesLines.length}`);
+    for (const line of usesLines) {
+      assert.match(line, /@[0-9a-f]{40}/, `Expected SHA-pinned action in pages.yml: ${line}`);
+    }
+
+    const binDiff = [
+      "diff --git a/payload.bin b/payload.bin",
+      "Binary files /dev/null and b/payload.bin differ",
+      "",
+    ].join("\n");
+    const binRes = scanDiff(binDiff, {
+      ...DEFAULT_CONFIG,
+      disabledRules: ["scope/binary-diff", "scope/outside-allowlist"],
+      allow: ["src/**"],
+    });
+    const binIds = binRes.findings.map((f) => f.ruleId);
+    assert.ok(binIds.includes("scope/binary-diff"), `scope/binary-diff should not be disableable: ${binIds}`);
+    assert.ok(binIds.includes("scope/outside-allowlist"), `scope/outside-allowlist should not be disableable: ${binIds}`);
+
+    const emptyPass = formatHuman(
+      {
+        passed: true,
+        failOn: "high",
+        summary: {
+          filesScanned: 2,
+          addedLines: 0,
+          deletedLines: 0,
+          totalFindings: 0,
+          suppressedFindings: 0,
+          bySeverity: { critical: 0, high: 0, medium: 0, low: 0 },
+          byCategory: {
+            secret: 0,
+            "test-integrity": 0,
+            dangerous: 0,
+            debug: 0,
+            "error-handling": 0,
+            scope: 0,
+          },
+        },
+        findings: [],
+        suppressions: [],
+      },
+      false
+    );
+    assert.match(emptyPass, /0 lines scanned/i);
+
+    const html = formatHtml(
+      scanDiff(
+        [
+          "diff --git a/x\x1b[2K.js b/x\x1b[2K.js",
+          "--- a/x\x1b[2K.js",
+          "+++ b/x\x1b[2K.js",
+          "@@ -1,1 +1,1 @@",
+          '+const k = "AKIAIOSFODNN7EXAMPLE";',
+          "",
+        ].join("\n"),
+        DEFAULT_CONFIG
+      )
+    );
+    assert.ok(!html.includes("\x1b"), "HTML report must strip ESC control bytes");
+  });
+
+  test("19. CLI loads and applies .agent-guard-policy.json (PolicyV1) via policyToConfig", () => {
+    const repo = makeTempRepo();
+    try {
+      fs.writeFileSync(
+        path.join(repo.dir, ".agent-guard-policy.json"),
+        JSON.stringify({
+          version: 1,
+          profile: "strict",
+          policies: { allowedPaths: ["allowed/**"] },
+        }),
+        "utf8"
+      );
+      fs.writeFileSync(path.join(repo.dir, "outside.js"), "export const ok = 1;\n", "utf8");
+      const res = spawnSync(process.execPath, [cli, "scan"], {
+        cwd: repo.dir,
+        encoding: "utf8",
+      });
+      assert.equal(res.status, 1, `Expected exit 1 from PolicyV1 allowedPaths, got ${res.status}: ${res.stdout}`);
+      assert.match(res.stdout, /scope\/outside-allowlist/);
+    } finally {
+      repo.cleanup();
+    }
   });
 });

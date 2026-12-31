@@ -1,6 +1,4 @@
 {
-  "extension": "agent-guard",
-  "version": "0.1.0",
-  "defaultFailOn": "high",
-  "jsonOutput": true
+  "extension": "diffguard-ai",
+  "version": "2.0.0"
 }

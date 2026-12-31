@@ -536,4 +536,18 @@ describe("Adversarial bypass regression suite", () => {
       repo.cleanup();
     }
   });
+
+  test("20. shipped agent configs drop dead Gemini keys and avoid repo-local ./dist/cli.js", () => {
+    const geminiCfg = JSON.parse(
+      fs.readFileSync(path.join(repoRoot, ".gemini", "config.json"), "utf8")
+    ) as Record<string, unknown>;
+    assert.equal("defaultFailOn" in geminiCfg, false, "Remove unused defaultFailOn from .gemini/config.json");
+    assert.equal("jsonOutput" in geminiCfg, false, "Remove unused jsonOutput from .gemini/config.json");
+
+    for (const rel of ["opencode.json", ".cursor/mcp.json"]) {
+      const text = fs.readFileSync(path.join(repoRoot, rel), "utf8");
+      assert.doesNotMatch(text, /\.\/dist\/cli\.js/, `${rel} must not invoke gitignored ./dist/cli.js`);
+      assert.match(text, /"diffguard-ai"/, `${rel} should invoke the diffguard-ai binary`);
+    }
+  });
 });

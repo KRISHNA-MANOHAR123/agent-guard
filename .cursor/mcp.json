@@ -1,8 +1,8 @@
 {
   "mcpServers": {
-    "agent-guard": {
-      "command": "node",
-      "args": ["./dist/cli.js", "mcp"]
+    "diffguard-ai": {
+      "command": "diffguard-ai",
+      "args": ["mcp"]
     }
   }
 }
